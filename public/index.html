@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Study room</title>
+<meta name="description" content="Watch a lecture in sync with friends, talk on webcam, and code side by side.">
+<meta property="og:title" content="Study room">
+<meta property="og:description" content="Watch a lecture in sync with friends, talk on webcam, and code side by side.">
+<meta name="theme-color" content="#15211c">
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body data-mode="split">
+<svg hidden><defs>
+<symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></symbol>
+<symbol id="i-cam" viewBox="0 0 24 24"><rect x="3" y="6.5" width="12.5" height="11" rx="2.5"/><path d="m15.5 10.5 5.5-3v9l-5.5-3"/></symbol>
+<symbol id="i-screen" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8.5 20.5h7M12 13.5v-6m-2.5 2.5L12 7.5l2.5 2.5"/></symbol>
+<symbol id="i-hand" viewBox="0 0 24 24"><path d="M7 12.5V6.8a1.4 1.4 0 0 1 2.8 0V11m0-.500V4.9a1.4 1.4 0 0 1 2.8 0V11m0-.500V5.9a1.4 1.4 0 0 1 2.8 0V12m0-3a1.4 1.4 0 0 1 2.8 0v5.5c0 3.6-2.3 6-5.9 6-3 0-4.5-1.3-5.9-3.8L4.2 13.9a1.5 1.5 0 0 1 2.5-1.5L8 14"/></symbol>
+<symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7L12 5M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7L12 19"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M7.5 5.2v13.6L18.5 12z" fill="currentColor"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><path d="M8.5 5.5v13M15.5 5.5v13" stroke-width="3"/></symbol>
+</defs></svg>
+
+<form id="join">
+  <div><h1>Study together, code side by side</h1><p id="joinInfo">Watch the same lecture at the same moment, talk on webcam, and share your screen when you want help.</p></div>
+  <label>Your name<input type="text" id="name" maxlength="30" autocomplete="nickname" required></label>
+  <button class="main" id="go">Create a room</button>
+  <button type="button" id="nocam">Create without camera</button>
+  <div id="joinNote" role="alert"></div>
+  <p class="fine">By continuing you accept our <a href="/terms" target="_blank">terms</a> and <a href="/privacy" target="_blank">privacy policy</a>, and the <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube Terms of Service</a>.</p>
+</form>
+
+<header id="top" hidden>
+  <div id="who"><button id="invite" class="main"><svg><use href="#i-link"/></svg><span>Copy invite link</span></button><span id="names"></span></div>
+  <nav id="modes" aria-label="Layout"><button data-set="split">Video and code</button><button data-set="code">Code</button></nav>
+  <div id="tools">
+    <button id="stuck" title="Show everyone that you are stuck"><svg><use href="#i-hand"/></svg><span>I'm stuck</span></button>
+    <button id="mic"><svg><use href="#i-mic"/></svg><span>Mute</span></button>
+    <button id="cam"><svg><use href="#i-cam"/></svg><span>Camera off</span></button>
+    <button id="share"><svg><use href="#i-screen"/></svg><span>Share screen</span></button>
+  </div>
+</header>
+<section id="stage" hidden>
+  <h2>Your code</h2>
+  <p>Write in your own VS Code, next to this window. Your files stay on your laptop.</p>
+  <div class="row wrap"><a class="button" id="vscode" href="vscode://">Open VS Code</a><button id="float">Keep webcams on top</button></div>
+  <h2>Screens</h2>
+  <p id="stageText"></p>
+  <div id="people"></div>
+</section>
+<section id="viewer" hidden>
+  <div class="row"><b id="viewerName"></b><button id="viewerFull">Full screen</button><button id="viewerStop">Stop watching</button></div>
+  <video id="screen" autoplay playsinline muted></video>
+</section>
+<div id="grip" role="separator" aria-label="Resize" hidden></div>
+
+<main id="app" hidden>
+  <form id="change"><input type="text" id="link" placeholder="Paste a YouTube link" aria-label="YouTube link" autocomplete="off"><button class="main">Watch together</button></form>
+  <div id="note" role="status"></div>
+  <div id="player"><div id="yt"></div></div>
+  <div id="title"></div>
+  <div class="row"><button id="play" aria-label="Play for everyone"><svg><use href="#i-play"/></svg></button><input id="seek" type="range" min="0" max="100" step="1" value="0" aria-label="Video position"><span id="time">0:00</span></div>
+  <div id="choice" class="row wrap" hidden><span>The video moved on while you were coding.</span>
+    <button id="catchup" class="main">Catch up</button><button id="own">Continue from my spot</button></div>
+  <div id="cams"></div>
+  <details><summary>Connection details</summary><pre id="report"></pre></details>
+  <div class="fine"><a href="/privacy" target="_blank">Privacy</a> &nbsp; <a href="/terms" target="_blank">Terms</a></div>
+</main>
+<noscript>Study room needs JavaScript.</noscript>
+<script src="/room.js"></script>
+</body>
+</html>
