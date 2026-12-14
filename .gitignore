@@ -2,3 +2,8 @@ node_modules/
 .wrangler/
 .dev.vars
 .DS_Store
+
+public/vscode/
+public/python/
+public/study-room.vsix
+public/code/cdn.js

@@ -4,12 +4,24 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "assets": "node scripts/assets.js && cd extension && vsce package --no-dependencies --allow-missing-repository --out ../public/study-room.vsix",
+    "predev": "npm run assets",
     "dev": "wrangler dev",
+    "predeploy": "npm run assets",
     "deploy": "wrangler deploy",
+    "pretest": "npm run assets",
     "test": "node --test test/server.test.js",
-    "test:browser": "node test/browser.test.js"
+    "pretest:browser": "npm run assets",
+    "test:browser": "node test/browser.test.js",
+    "pretest:laptop": "npm run assets",
+    "test:laptop": "node test/laptop.test.js"
   },
   "devDependencies": {
+    "@fontsource-variable/albert-sans": "^5.3.1",
+    "@fontsource/kalam": "^5.3.1",
+    "@vscode/vsce": "^4.1.1",
+    "pyodide": "^314.0.8",
+    "vscode-web": "^1.91.1",
     "wrangler": "^4.173.1"
   }
 }

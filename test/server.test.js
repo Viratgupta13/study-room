@@ -53,7 +53,9 @@ test('people see each other, the video and only their own room', async () => {
   await a.until(() => a.state()?.members.length === 2, 'both');
   b.send({ type: 'video', id: 'kqtD5dpn9C8', playing: true, pos: 90 });
   await a.until(() => a.state().video.id === 'kqtD5dpn9C8', 'video');
-  assert.equal(a.state().video.playing, true);
+  assert.equal(a.state().video.playing, true); assert.equal(a.state().did.what, 'changed'); assert.equal(typeof a.state().did.name, 'string');
+  b.send({ type: 'video', playing: false }); await a.until(() => a.state().did?.what === 'paused', 'who paused');
+  b.send({ type: 'video', playing: true }); await a.until(() => a.state().did?.what === 'played', 'who played');
   assert.equal(c.state().members.length, 1);
   a.send({ type: 'mode', mode: 'code' });
   await b.until(() => b.state().members.find((m) => m.name === 'Virat').status === 'Coding', 'status');
@@ -102,6 +104,7 @@ test('bad input is ignored and floods are cut off', async () => {
   const room = code(), a = await person(room, 'A');
   a.send('ping');
   await a.until(() => a.got.some((m) => m.type === 'pong'), 'pong');
+  a.send({ type: 'time', sent: 5 }); await a.until(() => a.got.some((m) => m.type === 'time' && m.sent === 5 && Math.abs(m.now - Date.now()) < 500), 'time');
   for (const m of ['not json', 'null', '5', { type: 'mode', mode: 'talk' }, { type: 'video', id: '<script>', pos: -5 }, { type: 'nope' }]) a.send(m);
   await sleep(300);
   assert.equal(a.state().video.id, 'rfscVS0vtbw');
@@ -111,4 +114,67 @@ test('bad input is ignored and floods are cut off', async () => {
   const b = await person(room, 'B');
   b.send('x'.repeat(70000));
   assert.equal(await b.closed, 1009);
+});
+
+test('a checkpoint pauses everyone until all are done', async () => {
+  const room = code(), a = await person(room, 'A'), b = await person(room, 'B'), id = 'kqtD5dpn9C8';
+  a.send({ type: 'video', id, playing: false, pos: 100 });
+  await b.until(() => b.state()?.video.id === id, 'video');
+  a.send({ type: 'point', video: id, at: 103, text: '  Write\n it  yourself ' });
+  a.send({ type: 'point', video: id, at: 500, text: 'Later' });
+  await b.until(() => b.state().points.length === 2, 'points');
+  assert.equal(b.state().points[0].text, 'Write it yourself'); assert.equal(b.state().did.what, 'added');
+  for (const m of [{ at: 5, text: ' ' }, { at: NaN, text: 'x' }, { at: 5, text: 'x', video: 'rfscVS0vtbw' }]) a.send({ type: 'point', video: id, ...m });
+  a.send({ type: 'status', status: 'Done' }); await sleep(200);
+  assert.equal(b.state().points.length, 2); assert.equal(b.state().members.some((m) => m.status === 'Done'), false);
+
+  const began = Date.now();
+  a.send({ type: 'video', playing: true });
+  await b.until(() => b.state().task, 'checkpoint');
+  assert(Math.abs(Date.now() - began - 3000) < 900, 'on time: ' + (Date.now() - began));
+  assert.equal(b.state().video.playing, false); assert.equal(b.state().video.pos, 103); assert.equal(b.state().did.what, 'reached');
+  const task = b.state().task.id;
+  a.send({ type: 'status', status: 'Done', task });
+  await b.until(() => b.state().members.find((m) => m.name === 'A').status === 'Done', 'A done');
+  assert(b.state().task, 'waits for B');
+  const again = await person(room, 'A', { key: a.key, status: 'Done', task }); // lost the connection for a moment
+  assert.equal(b.state().members.find((m) => m.pid === again.pid).status, 'Done');
+  b.send({ type: 'status', status: 'Done', task });
+  await b.until(() => !b.state().task, 'all done');
+  assert.equal(b.state().video.playing, true); assert.equal(b.state().did.what, 'finished'); assert(b.state().members.every((m) => m.status === 'Watching'));
+
+  // Pausing a moment later, a little behind the others, does not bring the same checkpoint back. Going back further does.
+  b.send({ type: 'video', playing: false, pos: 102.5 }); b.send({ type: 'video', playing: true, pos: 102.5 }); await sleep(1300);
+  assert.equal(b.state().task, null);
+  b.send({ type: 'video', playing: true, pos: 97.5 }); await sleep(3000); await b.until(() => b.state().task, 'again');
+});
+
+test('a checkpoint can be started now, continued by anyone, removed, and stays with the room', async () => {
+  const room = code(), a = await person(room, 'A'), b = await person(room, 'B'), id = 'kqtD5dpn9C8';
+  a.send({ type: 'video', id, playing: true, pos: 200 });
+  a.send({ type: 'point', video: id, at: 200, text: 'Now', start: true });
+  await b.until(() => b.state()?.task, 'start');
+  assert.equal(b.state().did.what, 'started'); assert.equal(b.state().video.playing, false);
+  b.send({ type: 'continue', task: 'old' }); await sleep(200); assert(b.state().task);
+  b.send({ type: 'continue', task: b.state().task.id }); await b.until(() => !b.state().task, 'continue');
+  assert.equal(b.state().video.playing, true); assert.equal(b.state().did.name, 'B');
+  a.send({ type: 'point', video: id, at: 203, text: 'Instead' });
+  await b.until(() => b.state().points[0].text === 'Instead', 'replaced'); assert.equal(b.state().points.length, 1);
+  // A player slightly ahead cannot pause everyone past it.
+  a.send({ type: 'video', playing: false, pos: 204 }); await b.until(() => !b.state().video.playing, 'pause'); assert(b.state().video.pos < 203);
+  b.send({ type: 'video', id: 'rfscVS0vtbw', playing: false, pos: 0 }); await b.until(() => b.state().points.length === 0, 'other video');
+  for (const p of [a, b]) { p.ws.close(); await p.closed; } await sleep(500);
+  const c = await person(room, 'C'); await c.until(() => c.state(), 'state');
+  c.send({ type: 'video', id, playing: false, pos: 0 }); await c.until(() => c.state().points.length === 1, 'kept');
+  c.send({ type: 'unpoint', id: c.state().points[0].id }); await c.until(() => c.state().points.length === 0, 'removed');
+});
+
+test('when the only one still working leaves, the video goes on', async () => {
+  const room = code(), a = await person(room, 'A'), b = await person(room, 'B');
+  a.send({ type: 'point', video: 'rfscVS0vtbw', at: 50, text: 'Now', start: true });
+  await a.until(() => a.state()?.task, 'start');
+  a.send({ type: 'status', status: 'Done', task: a.state().task.id }); await a.until(() => a.state().members.some((m) => m.status === 'Done'), 'done');
+  b.ws.close(); await b.closed; await sleep(1500); assert(a.state().task, 'waits in case B only lost the connection');
+  for (let i = 0; i < 4 && a.state().task; i++) await sleep(3000);
+  assert.equal(a.state().task, null); assert.equal(a.state().video.playing, true);
 });

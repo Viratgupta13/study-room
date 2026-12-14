@@ -4,6 +4,7 @@ const me = { pid: '', key: crypto.randomUUID(), name: '', room: '' };
 const linkRoom = () => { const r = new URLSearchParams(location.hash.slice(1)).get('room') || ''; return /^[\w-]{16,64}$/.test(r) ? r : ''; };
 function showJoin() {
   const invited = !!linkRoom();
+  document.body.className = invited ? 'home invited' : 'home';
   if (invited) $('joinInfo').textContent = 'A friend invited you to their study room. Enter your name to join.';
   $('go').textContent = invited ? 'Join with camera' : 'Create a room';
   $('nocam').textContent = invited ? 'Join without camera' : 'Create without camera';
@@ -11,10 +12,10 @@ function showJoin() {
 }
 showJoin();
 try { $('name').value = localStorage.getItem('name') || ''; } catch {}
-addEventListener('hashchange', () => { if (linkRoom() !== me.room) location.reload(); }); // another invite opened in this tab
+addEventListener('hashchange', () => { if ((linkRoom() || me.room) && linkRoom() !== me.room) location.reload(); }); // another invite opened in this tab
 
 let state = null, offset = 0, ice = [], local = null, player = null, ready = false;
-let following = true, myMode = 'split', loadedId = null, selfActionAt = 0, lastT = 0, lastTick = 0, dragging = false;
+let myMode = 'split', loadedId = null, selfActionAt = 0, lastT = 0, lastTick = 0, dragging = false;
 let screen = null, watching = null; // my shared screen, and whose screen I am watching
 const peers = new Map();
 const report = { youtube: 'loading', camera: 'not asked', biggestGapMs: 0, hiddenFor: 0 };
@@ -34,7 +35,7 @@ async function join(withCam) {
   me.room = linkRoom() || newCode();
   history.replaceState(null, '', '#room=' + me.room);
   try { localStorage.setItem('name', me.name); } catch {}
-  $('join').hidden = true;
+  $('home').hidden = true; document.body.className = ''; scrollTo(0, 0);
   for (const id of ['top', 'app', 'grip', 'stage']) $(id).hidden = false;
   startLayout();
   if (withCam) {
@@ -52,13 +53,24 @@ async function join(withCam) {
 }
 
 /* Connection to the room. Comes back by itself after a lost network, a sleeping laptop or an update of the site. */
+// A slow answer gives a wrong idea of the server's time, so it is asked several times and the quickest answer counts.
+let quickest = Infinity, joined = null;
+function readClock(sent, now) {
+  const took = Date.now() - sent;
+  if (took >= 0 && took < quickest) { quickest = took; offset = now - (sent + Date.now()) / 2; }
+}
+async function askTime(ws) {
+  for (let i = 0; i < 8 && ws === socket; i++) { send({ type: 'time', sent: Date.now() }); await new Promise((r) => setTimeout(r, 700)); }
+}
 let socket = null, tries = 0, lasting = '', joinSentAt = 0, pingAt = 0, heardAt = 0;
 function connect() {
   const ws = new WebSocket(location.origin.replace(/^http/, 'ws') + '/ws?room=' + me.room);
   socket = ws;
+  // On a bad network an attempt can hang without ever failing.
+  setTimeout(() => { if (ws === socket && ws !== joined) lost(); }, 15000);
   ws.onopen = () => {
     joinSentAt = heardAt = Date.now(); pingAt = 0;
-    send({ type: 'join', name: me.name, key: me.key, mode: myMode, status: member(me.pid)?.status, screen: !!screen });
+    send({ type: 'join', name: me.name, key: me.key, mode: myMode, status: member(me.pid)?.status, task: state?.task?.id, screen: !!screen });
   };
   ws.onmessage = (e) => {
     if (ws !== socket) return;
@@ -68,9 +80,11 @@ function connect() {
     if (msg.type === 'hello') {
       // The room sees this as a new person, so calls are set up again from scratch.
       for (const pid of [...peers.keys()]) dropPeer(pid);
-      me.pid = msg.pid; ice = msg.ice; tries = 0; offset = msg.now - (joinSentAt + Date.now()) / 2;
+      me.pid = msg.pid; ice = msg.ice; tries = 0; joined = ws;
+      quickest = Infinity; readClock(joinSentAt, msg.now); askTime(ws);
       note(canPlay ? lasting : NO_PLAY);
-    } else if (msg.type === 'state') onState(msg);
+    } else if (msg.type === 'time') readClock(msg.sent, msg.now);
+    else if (msg.type === 'state') onState(msg);
     else if (msg.type === 'signal') signals = signals.then(() => onSignal(msg));
     else if (msg.type === 'full') { ws.onclose = null; socket = null; tries = -1; showFull(); }
   };
@@ -89,8 +103,9 @@ setInterval(() => {
 function showFull() {
   for (const t of local?.getTracks() || []) t.stop();
   player?.destroy?.(); player = null; ready = false;
-  for (const id of ['top', 'app', 'grip', 'stage']) $(id).hidden = true;
-  $('join').hidden = false; $('go').hidden = true; $('nocam').hidden = true;
+  for (const id of ['top', 'app', 'grip', 'stage', 'task']) $(id).hidden = true;
+  $('pointBox').close();
+  $('home').hidden = false; document.body.className = 'home invited'; $('go').hidden = true; $('nocam').hidden = true;
   $('joinNote').textContent = 'This room is full. Six people can be in a room at once. Reload the page to try again.';
 }
 $('invite').onclick = async () => {
@@ -101,6 +116,14 @@ $('invite').onclick = async () => {
   setTimeout(() => label('invite', 'link', 'Copy invite link', inviteClass()), 2000);
 };
 const inviteClass = () => (state && state.members.length > 1 ? '' : 'main'); // stands out while you are alone
+
+// Loading the front page ends the camera, the calls and the connection. If VS Code has something unsaved, the browser asks first.
+$('leave').onclick = () => { try { sessionStorage.setItem('left', me.room); } catch {} location.assign('/'); };
+try {
+  const left = sessionStorage.getItem('left');
+  if (left && !location.hash) { $('rejoin').hidden = false; $('rejoin').querySelector('a').href = '/#room=' + left; }
+  sessionStorage.removeItem('left');
+} catch {}
 
 /* Layout */
 let split = 56, spot = null;
@@ -113,34 +136,108 @@ function startLayout() {
     showMode();
   };
   let grab = null;
-  $cams.onpointerdown = (e) => { if (myMode !== 'code' || pipWin) return; const r = $cams.getBoundingClientRect(); grab = [e.clientX - r.left, e.clientY - r.top]; $cams.setPointerCapture(e.pointerId); };
-  $cams.onpointermove = (e) => { if (!grab) return; spot = [Math.max(0, Math.min(innerWidth - $cams.offsetWidth, e.clientX - grab[0])), Math.max(52, Math.min(innerHeight - $cams.offsetHeight, e.clientY - grab[1]))]; showMode(); };
-  $cams.onpointerup = $cams.onpointercancel = () => { grab = null; };
+  for (const el of [$('floatBar'), $cams]) {
+    el.onpointerdown = (e) => { if (myMode !== 'code' || e.target.closest('button') || (el === $cams && pipWin)) return; const r = $('floatBar').getBoundingClientRect(); grab = [e.clientX - r.left, e.clientY - r.top]; el.setPointerCapture(e.pointerId); };
+    el.onpointermove = (e) => { if (grab) { spot = [e.clientX - grab[0], e.clientY - grab[1]]; placeFloat(); } };
+    el.onpointerup = el.onpointercancel = () => { grab = null; };
+  }
+  addEventListener('resize', placeFloat);
   showMode();
 }
+// VS Code is a big download, so it waits until its side of the screen is in view.
+let codeFrom = ''; // '' until it opens, then 'browser' or 'laptop'
+const usesLaptop = () => { try { return localStorage.getItem('laptop') === 'yes'; } catch { return false; } };
+const setUsesLaptop = (on) => { try { localStorage.setItem('laptop', on ? 'yes' : 'no'); } catch {} };
+const canUseLaptop = !matchMedia('(pointer: coarse)').matches;
+async function openCode() {
+  if (codeFrom || $('code').offsetParent === null) return;
+  codeFrom = 'opening';
+  const found = canUseLaptop && usesLaptop() && await findLaptop();
+  if (codeFrom !== 'opening') return;
+  if (found?.ready) showLaptop(found); else showBrowserCode();
+}
+function showBrowserCode() { codeFrom = 'browser'; $('code').src = '/code/'; $('laptop').hidden = !canUseLaptop; $('laptop').textContent = "Use my laptop's VS Code"; $('laptop').className = 'main'; }
+
+/* The VS Code on this person's laptop. Our extension in it answers on one of these addresses, and only to this site. */
+const LAPTOP_PORTS = [43110, 43111, 43112];
+async function findLaptop() {
+  const ask = async (port) => (await fetch(`http://127.0.0.1:${port}/hello`, { cache: 'no-store', targetAddressSpace: 'loopback' })).json().then((r) => ({ ...r, port }));
+  const answers = (await Promise.allSettled(LAPTOP_PORTS.map(ask))).filter((a) => a.status === 'fulfilled').map((a) => a.value);
+  const found = answers.find((a) => a.ready) || answers[0];
+  // It may only point back to itself.
+  return found?.ready && !found.url.startsWith(`http://127.0.0.1:${found.port}/`) ? null : found;
+}
+let looking = 0, laptopUrl = '';
+function showLaptop(found) {
+  clearInterval(looking); looking = 0; codeFrom = 'laptop'; laptopUrl = found.url; setUsesLaptop(true);
+  $('setup').hidden = true; $('folder').hidden = true; $('laptop').hidden = false; $('laptop').className = '';
+  $('laptop').textContent = 'Use the browser instead';
+  $('code').src = found.url;
+}
+$('laptop').onclick = () => {
+  if (codeFrom === 'laptop') { setUsesLaptop(false); return showBrowserCode(); }
+  connectLaptop();
+};
+async function connectLaptop() {
+  $('setup').hidden = false; $('setupText').textContent = 'If your browser asks to connect to apps on this device, allow it.';
+  clearInterval(looking);
+  let busy = false;
+  const look = async () => {
+    if (busy) return; busy = true;
+    const found = await findLaptop(); busy = false;
+    if (!looking) return;
+    if (found?.ready) showLaptop(found);
+    else $('setupText').textContent = found ? 'Found it. VS Code is getting ready, which can take a few minutes the first time.' : 'Waiting for your VS Code…';
+  };
+  looking = setInterval(look, 1500); look();
+}
+$('setupClose').onclick = () => { clearInterval(looking); looking = 0; $('setup').hidden = true; };
+// VS Code was closed or restarted on the laptop: its address is then gone or different.
+setInterval(async () => {
+  if (codeFrom !== 'laptop' || document.hidden) return;
+  const found = await findLaptop();
+  if (codeFrom !== 'laptop' || (found?.ready && found.url === laptopUrl)) return;
+  if (found?.ready) return showLaptop(found);
+  if ($('setup').hidden) { connectLaptop(); $('setupText').textContent = 'VS Code on your laptop was closed. Your files are safe there. Connect it again to go on.'; }
+}, 10000);
+const codeWin = () => $('code').contentWindow;
+addEventListener('message', (e) => {
+  if (codeFrom !== 'browser' || e.origin !== location.origin || e.source !== codeWin() || e.data !== 'code-ready') return;
+  const name = codeWin().laptopFolder();
+  $('folder').hidden = !name && !codeWin().canOpenFolder();
+  $('folder').firstElementChild.textContent = name ? 'Close laptop folder' : 'Open a folder from my laptop';
+});
+addEventListener('resize', () => openCode());
+$('folder').onclick = async () => {
+  if (codeFrom !== 'browser' || !codeWin()?.openFolder) return;
+  if (codeWin().laptopFolder()) return codeWin().closeFolder();
+  try { await codeWin().openFolder(); } catch (e) { note('That folder did not open: ' + e.message); }
+};
 function showMode() {
   const left = myMode === 'split' ? split : 0;
   document.body.style.setProperty('--split', left + '%');
   document.body.classList.toggle('alone', !left);
-  const moved = myMode === 'code' && spot && !pipWin;
-  Object.assign($cams.style, { left: moved ? spot[0] + 'px' : '', top: moved ? spot[1] + 'px' : '', right: moved ? 'auto' : '', bottom: moved ? 'auto' : '' });
+  placeFloat();
   for (const b of $('modes').children) b.setAttribute('aria-pressed', b.dataset.set === myMode);
+  openCode();
 }
-function setMode(mode) {
-  const was = myMode; myMode = mode; document.body.dataset.mode = mode;
-  // While the video is out of view it must not keep playing, so this person stops following the room.
-  if (mode === 'code' && was !== 'code') { following = false; $('choice').hidden = true; if (ready) { selfActionAt = Date.now(); player.pauseVideo(); } }
-  if (mode === 'split' && was === 'code') {
-    if (ready && Math.abs(player.getCurrentTime() - target()) > 3) $('choice').hidden = false;
-    else following = true;
-  }
-  showMode();
+// In Code the lecture and the webcams float together over the editor. They are placed, not moved in the page, because moving the player would restart it.
+let big = false;
+function placeFloat() {
+  if (myMode !== 'code') return;
+  const bar = 40, cams = pipWin ? 0 : 108, top = 52 + $('task').offsetHeight, room = innerHeight - top - 16 - bar - cams;
+  const w = Math.max(200, Math.min(big ? 640 : 360, innerWidth - 16, room * 16 / 9)), h = Math.max(200, Math.round(w * 9 / 16)), all = bar + h + cams;
+  const [x, y] = spot || [innerWidth - w - 24, innerHeight - all - 36];
+  const set = (k, v) => document.body.style.setProperty(k, Math.round(v) + 'px');
+  set('--fx', Math.max(8, Math.min(innerWidth - w - 8, x))); set('--fy', Math.max(top + 8, Math.min(innerHeight - all - 8, y)));
+  set('--fw', w); set('--fh', h);
 }
-$('catchup').onclick = () => { following = true; $('choice').hidden = true; applyVideo(); };
-$('own').onclick = () => { $('choice').hidden = true; selfActionAt = Date.now(); player.playVideo(); note('You are watching at your own pace. Press play below the video to bring everyone to your spot.'); };
+$('floatSize').onclick = () => { big = !big; $('floatSize').textContent = big ? 'Smaller' : 'Bigger'; placeFloat(); };
+function setMode(mode) { myMode = mode; document.body.dataset.mode = mode; showMode(); }
 
 /* Shared state */
 function onState(s) {
+  if (s.did) holdUntil = 0;
   state = s;
   const mine = member(me.pid);
   if (mine && mine.mode !== myMode) setMode(mine.mode);
@@ -149,8 +246,9 @@ function onState(s) {
   if (watching && !member(watching)?.screen) { const n = peers.get(watching)?.name || 'Your friend'; watch(null); note(n + ' stopped sharing.'); }
   $('names').textContent = s.members.length > 1 ? s.members.map((m) => (m.pid === me.pid ? 'You' : m.name)).join(', ') : 'Only you are here so far';
   if ($('invite').className !== inviteClass()) $('invite').className = inviteClass();
-  $('play').querySelector('use').setAttribute('href', s.video.playing ? '#i-pause' : '#i-play');
-  $('play').setAttribute('aria-label', s.video.playing ? 'Pause for everyone' : 'Play for everyone');
+  for (const id of ['play', 'floatPlay']) label(id, s.video.playing ? 'pause' : 'play', s.video.playing ? 'Pause for everyone' : 'Play for everyone');
+  if (s.did) tellWhat(s.did);
+  showPoints(); showTask(mine);
   label('stuck', 'hand', mine?.status === 'Stuck' ? 'Not stuck any more' : "I'm stuck", mine?.status === 'Stuck' ? 'on' : '');
   for (const m of s.members) {
     const badge = tileOf(m.pid === me.pid ? 'me' : m.pid)?.querySelector('i');
@@ -159,19 +257,93 @@ function onState(s) {
   showScreens();
   applyVideo();
 }
+// Everyone shares one video, so everyone is told who changed it.
+let tellTimer = 0;
+function tellWhat({ pid, name, what }) {
+  const who = pid === me.pid ? 'You' : name;
+  $('told').textContent = {
+    paused: who + ' paused the video for everyone', played: who + ' started the video for everyone',
+    skipped: who + ' moved the video for everyone to ' + fmt(state.video.pos), changed: who + ' opened a new video for everyone',
+    added: who + ' saved a checkpoint', removed: who + ' removed a checkpoint', started: who + ' started a checkpoint for everyone',
+    continued: who + ' continued the video for everyone', reached: 'Checkpoint! Time to code', finished: 'Everyone is done. On with the video',
+  }[what] || '';
+  clearTimeout(tellTimer); tellTimer = setTimeout(() => { $('told').textContent = ''; }, 5000);
+}
+
+/* Checkpoints: a task at one moment of the video. The room pauses there and waits until everyone is done. */
+const make = (tag, text, cls = '') => { const el = document.createElement(tag); el.textContent = text; el.className = cls; return el; };
+let shownPoints = '', shownMarks = '';
+function showPoints() {
+  const key = JSON.stringify(state.points); // unchanged on most updates, and rebuilding would take the focus away
+  if (key === shownPoints) return;
+  shownPoints = key;
+  $('pointList').replaceChildren(...state.points.map((p) => {
+    const li = make('li', ''), x = make('button', 'Remove');
+    x.setAttribute('aria-label', 'Remove the checkpoint at ' + fmt(p.at)); x.onclick = () => send({ type: 'unpoint', id: p.id });
+    const text = make('span', p.text); text.title = p.text;
+    li.append(make('b', fmt(p.at)), text, x); return li;
+  }));
+}
+function showMarks(length) {
+  const key = shownPoints + length;
+  if (key === shownMarks || !length) return;
+  shownMarks = key;
+  $('marks').replaceChildren(...state.points.filter((p) => p.at <= length).map((p) => { const i = make('i', ''); i.style.left = p.at / length * 100 + '%'; return i; }));
+}
+function showTask(mine) {
+  const t = state.task, done = mine?.status === 'Done';
+  $('task').hidden = !t;
+  if (!t) return;
+  $('taskText').textContent = t.text; $('taskText').title = t.text;
+  $('taskWho').replaceChildren(...state.members.map((m) => make('span', (m.pid === me.pid ? 'You' : m.name) + ({ Done: ' ✓ done', Stuck: ' stuck' }[m.status] || ' coding'), m.status)));
+  $('taskDone').textContent = done ? 'Not done yet' : "I'm done"; $('taskDone').className = done ? '' : 'main';
+  $('taskGo').hidden = state.members.length < 2;
+  showTaskTime();
+}
+function showTaskTime() { if (state?.task) $('taskTime').textContent = fmt((Date.now() + offset - state.task.began) / 1000); }
+$('taskDone').onclick = () => send({ type: 'status', status: member(me.pid)?.status === 'Done' ? (myMode === 'code' ? 'Coding' : 'Watching') : 'Done', task: state.task?.id });
+$('taskGo').onclick = () => send({ type: 'continue', task: state.task?.id });
+// The bar takes its own space, so it never lies over the lecture or the code.
+new ResizeObserver(() => { document.body.style.setProperty('--task', $('task').offsetHeight + 'px'); placeFloat(); }).observe($('task'));
+
+// "12:40", "1:02:03" or plain seconds
+function readTime(text) {
+  const parts = text.trim().split(':');
+  if (parts.length > 3 || !parts.every((x) => /^\d{1,5}$/.test(x)) || parts.slice(1).some((x) => +x > 59)) return NaN;
+  return parts.reduce((all, x) => all * 60 + +x, 0);
+}
+let pointVideo = '', pointFrom = '';
+$('pointAdd').onclick = $('floatPoint').onclick = () => {
+  if (!state) return;
+  pointVideo = state.video.id;
+  $('pointText').value = ''; $('pointNote').textContent = '';
+  $('pointAt').value = pointFrom = fmt(Math.max(1, ready ? player.getCurrentTime() : target())); $('pointAt').oninput();
+  $('pointBox').showModal(); $('pointText').focus();
+};
+// Starting at once belongs to the moment being watched. For another time it would make everyone jump, so it can only be saved.
+$('pointAt').oninput = () => { const other = $('pointAt').value.trim() !== pointFrom; $('pointNow').hidden = other; $('pointSave').className = other ? 'main' : ''; };
+$('pointClose').onclick = () => $('pointBox').close();
+$('pointForm').onsubmit = (e) => {
+  e.preventDefault();
+  const text = $('pointText').value.trim(), at = readTime($('pointAt').value), length = (ready && player.getDuration()) || Infinity;
+  const near = state.points.find((p) => Math.abs(p.at - at) < 5);
+  const fail = (message, id) => { $('pointNote').textContent = message; $(id).focus(); };
+  if (!text) return fail('Write what everyone should do.', 'pointText');
+  if (!Number.isFinite(at) || at < 1) return fail('Write the time like 12:40.', 'pointAt');
+  if (at >= length - 1) return fail('The video ends at ' + fmt(length) + '. Choose an earlier time.', 'pointAt');
+  if (near) return fail('There is already a checkpoint at ' + fmt(near.at) + '. Remove it first, or choose another time.', 'pointAt');
+  if (state.points.length >= 30) return fail('A video can have 30 checkpoints. Remove one first.', 'pointText');
+  if (pointVideo !== state.video.id) return fail('A friend opened another video. Close this and try again.', 'pointText');
+  if (socket?.readyState !== 1) return fail('The connection is lost. Try again in a moment.', 'pointText');
+  send({ type: 'point', video: pointVideo, at, text, start: e.submitter?.value !== 'save' && !$('pointNow').hidden });
+  $('pointBox').close();
+};
 $('stuck').onclick = () => send({ type: 'status', status: member(me.pid)?.status === 'Stuck' ? (myMode === 'code' ? 'Coding' : 'Watching') : 'Stuck' });
 
 /* Screens: nothing is sent until someone asks to watch, and nobody's screen opens by itself. */
 function showScreens() {
   const sharing = state.members.filter((m) => m.screen && m.pid !== me.pid);
-  $('stageText').textContent = sharing.length ? 'Choose whose screen you want to see.' : 'Press Share screen to show your code. When a friend shares theirs, you can open it here.';
-  $('people').replaceChildren(...state.members.filter((m) => m.pid !== me.pid).map((m) => {
-    const row = document.createElement('div'), name = document.createElement('span');
-    name.textContent = m.name;
-    const info = document.createElement('small'); info.textContent = 'Not sharing';
-    row.append(name, m.screen ? watchButton(m, 'main watch') : info);
-    return row;
-  }));
+  $('people').replaceChildren(...sharing.map((m) => watchButton(m, 'main watch')));
 }
 function watchButton(m, cls) {
   const b = document.createElement('button'); b.className = cls; b.textContent = 'Watch ' + m.name + "'s screen"; b.onclick = () => watch(m.pid);
@@ -194,13 +366,21 @@ $('viewerStop').onclick = () => watch(null);
 $('viewerFull').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : $('viewer').requestFullscreen());
 $('viewer').onfullscreenchange = () => { $('viewerFull').textContent = document.fullscreenElement ? 'Leave full screen' : 'Full screen'; };
 
+navigator.mediaDevices?.setCaptureHandleConfig?.({ handle: me.key, permittedOrigins: [location.origin] }); // lets this tab recognise itself when it is shared
 $('share').onclick = () => (screen ? stopShare() : startShare());
 async function startShare() {
   let s;
   try {
-    s = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 12 }, audio: false });
+    s = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 12 }, audio: false, selfBrowserSurface: 'include' });
   } catch (e) { if (e.name !== 'NotAllowedError') note('Screen sharing did not start (' + e.name + ').'); else note('Nothing is being shared. If you did not cancel it, allow your browser to record the screen in the privacy settings of your computer.'); return; }
   const track = s.getVideoTracks()[0];
+  // When this tab itself is shared, friends get only VS Code, without the lecture, the webcams or anything else lying over it.
+  if (track.getCaptureHandle?.()?.handle === me.key) {
+    try {
+      if (window.RestrictionTarget && track.restrictTo) await track.restrictTo(await RestrictionTarget.fromElement($('code')));
+      else if (window.CropTarget && track.cropTo) await track.cropTo(await CropTarget.fromElement($('code')));
+    } catch {}
+  }
   track.contentHint = 'detail'; // sharp text matters more than smooth movement
   track.onended = stopShare;
   screen = s;
@@ -240,8 +420,9 @@ function loadYouTube() {
   s.onerror = () => { report.youtube = 'API blocked'; note('YouTube did not load.'); };
   document.head.append(s);
 }
+let holdUntil = 0; // someone just used the YouTube player itself: leave it alone until the room has heard about it
 function applyVideo() {
-  if (!ready || !state || !following) return;
+  if (!ready || !state || Date.now() < holdUntil) return;
   const v = state.video, st = player.getPlayerState(), length = player.getDuration() || 0;
   if (v.id === loadedId && length && target() >= length - 0.5) { if (st === YT.PlayerState.PLAYING && length - player.getCurrentTime() > 3) { selfActionAt = Date.now(); player.seekTo(length - 1, true); } return; } // the lecture is over
   if (v.id !== loadedId) { loadedId = v.id; selfActionAt = Date.now(); lastT = target(); player[v.playing ? 'loadVideoById' : 'cueVideoById'](v.id, target()); return; }
@@ -250,24 +431,41 @@ function applyVideo() {
   if (v.playing && st !== YT.PlayerState.PLAYING && st !== YT.PlayerState.BUFFERING) { selfActionAt = Date.now(); player.playVideo(); }
   if (!v.playing && (st === YT.PlayerState.PLAYING || st === YT.PlayerState.BUFFERING)) { selfActionAt = Date.now(); player.pauseVideo(); }
 }
+// Closes a small gap by playing slightly faster or slower for a moment, which people hardly notice. Big gaps are jumped in applyVideo.
+let nudging = false, behind = 0;
+function closeGap() {
+  const rate = player.getPlaybackRate?.(), gap = target() - player.getCurrentTime();
+  const playing = state.video.playing && player.getPlayerState() === YT.PlayerState.PLAYING;
+  if (nudging) {
+    if (playing && Math.abs(gap) < 1.5 && (rate > 1 ? gap > 0.1 : gap < -0.1)) return;
+    nudging = false; behind = 0; player.setPlaybackRate(1); return;
+  }
+  behind = playing && rate === 1 && Math.abs(gap) > 0.25 && Math.abs(gap) < 1.5 ? behind + 1 : 0;
+  if (behind >= 3) { nudging = true; player.setPlaybackRate(gap > 0 ? 1.25 : 0.75); }
+}
 function onPlayerState(e) {
   if (e.data === YT.PlayerState.PLAYING) report.youtube = 'playing';
   if (e.data === YT.PlayerState.PAUSED) report.youtube = 'paused';
-  if (e.data === YT.PlayerState.ENDED && following && state?.video.playing) return send({ type: 'video', playing: false, pos: player.getDuration() });
+  if (e.data === YT.PlayerState.ENDED && state?.video.playing) return send({ type: 'video', playing: false, pos: player.getDuration(), ended: true });
   // Ignore changes we caused ourselves; otherwise the person pressed play or pause in the player.
-  if (!following || !state || Date.now() - selfActionAt < 1500) return;
+  // A phone that locks, or a hidden tab, also pauses; that must not stop everyone.
+  if (!state || document.hidden || Date.now() - selfActionAt < 1500) return;
+  // The lecture ended for the others while this player was still on its last seconds. That is not someone pressing play.
+  const length = player.getDuration() || 0;
+  if (!state.video.playing && length && target() >= length - 0.5 && player.getCurrentTime() > length - 10) return;
+  if (e.data === YT.PlayerState.BUFFERING && !state.video.playing) holdUntil = Date.now() + 3000; // play was pressed, the video is still loading
   const playing = e.data === YT.PlayerState.PLAYING ? true : e.data === YT.PlayerState.PAUSED ? false : null;
-  if (playing !== null && playing !== state.video.playing) send({ type: 'video', playing, pos: player.getCurrentTime() });
+  if (playing !== null && playing !== state.video.playing) { holdUntil = Date.now() + 1500; send({ type: 'video', playing, pos: player.getCurrentTime() }); }
 }
-$('play').onclick = () => {
+$('play').onclick = $('floatPlay').onclick = () => {
   if (!state) return;
   const ended = ready && player.getPlayerState() === YT.PlayerState.ENDED;
   const playing = !state.video.playing, pos = ended && playing ? 0 : ready ? player.getCurrentTime() : undefined;
-  following = true; $('choice').hidden = true; note('');
+  note('');
   send({ type: 'video', playing, pos });
 };
 $('seek').oninput = () => { dragging = true; $('time').textContent = fmt(+$('seek').value); };
-$('seek').onchange = () => { dragging = false; blockedFor = 0; following = true; send({ type: 'video', pos: +$('seek').value }); };
+$('seek').onchange = () => { dragging = false; blockedFor = 0; send({ type: 'video', pos: +$('seek').value }); };
 // Takes whatever people copy: address bar, share button, phone app, with or without extra text.
 function readLink(text) {
   text = text.trim();
@@ -289,7 +487,7 @@ $('change').onsubmit = (e) => {
   e.preventDefault();
   const { id, start, error } = readLink($('link').value);
   if (error) { note(error); $('link').focus(); return; }
-  note(''); $('link').value = ''; following = true; $('choice').hidden = true;
+  note(''); $('link').value = '';
   send({ type: 'video', id, pos: start, playing: true });
 };
 
@@ -376,19 +574,21 @@ setInterval(() => {
   lastTick = now;
   report.biggestGapMs = Math.max(report.biggestGapMs, gap);
   if (document.hidden) report.hiddenFor += gap;
+  showTaskTime();
   if (ready && state) {
     const t = player.getCurrentTime() || 0, st = player.getPlayerState();
     const expected = lastT + (st === YT.PlayerState.PLAYING ? gap / 1000 : 0);
     const quiet = now - selfActionAt > 2500 && gap < 1500;
-    if (following && quiet && (st === 1 || st === 2) && Math.abs(t - expected) > 4) send({ type: 'video', pos: t });
-    else applyVideo();
+    if (quiet && !document.hidden && (st === 1 || st === 2) && Math.abs(t - expected) > 4) send({ type: 'video', pos: t });
+    else { applyVideo(); closeGap(); }
     lastT = player.getCurrentTime() || 0;
     // Some browsers, mostly on phones, only start a video after a tap on it.
-    blockedFor = following && state.video.playing && [-1, 5].includes(st) && !document.hidden ? blockedFor + gap : 0;
+    blockedFor = state.video.playing && [-1, 5].includes(st) && !document.hidden ? blockedFor + gap : 0;
     if (blockedFor > 5000 && !$('note').textContent) note('Tap play on the video once, so your browser lets it start.');
     if (st === 1 && $('note').textContent.startsWith('Tap play')) note('');
     $('title').textContent = player.getVideoData?.()?.title || '';
     if (!dragging) { $('seek').max = Math.floor(player.getDuration() || 100); $('seek').value = t; $('time').textContent = fmt(t) + ' / ' + fmt(player.getDuration() || 0); }
+    showMarks(player.getDuration() || 0);
   }
   $('report').textContent = [
     'YouTube:         ' + (canPlay ? report.youtube : 'formats missing in this browser'),

@@ -7,67 +7,173 @@
 <meta name="description" content="Watch a lecture in sync with friends, talk on webcam, and code side by side.">
 <meta property="og:title" content="Study room">
 <meta property="og:description" content="Watch a lecture in sync with friends, talk on webcam, and code side by side.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://study-room.viratgupta.workers.dev/preview.png">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#15211c">
 <link rel="icon" href="/icon.svg">
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/landing.css">
+<link rel="preload" href="/fonts/albert-sans.woff2" as="font" type="font/woff2" crossorigin>
 </head>
-<body data-mode="split">
+<body class="home" data-mode="split">
 <svg hidden><defs>
 <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></symbol>
 <symbol id="i-cam" viewBox="0 0 24 24"><rect x="3" y="6.5" width="12.5" height="11" rx="2.5"/><path d="m15.5 10.5 5.5-3v9l-5.5-3"/></symbol>
 <symbol id="i-screen" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8.5 20.5h7M12 13.5v-6m-2.5 2.5L12 7.5l2.5 2.5"/></symbol>
-<symbol id="i-hand" viewBox="0 0 24 24"><path d="M7 12.5V6.8a1.4 1.4 0 0 1 2.8 0V11m0-.500V4.9a1.4 1.4 0 0 1 2.8 0V11m0-.500V5.9a1.4 1.4 0 0 1 2.8 0V12m0-3a1.4 1.4 0 0 1 2.8 0v5.5c0 3.6-2.3 6-5.9 6-3 0-4.5-1.3-5.9-3.8L4.2 13.9a1.5 1.5 0 0 1 2.5-1.5L8 14"/></symbol>
+<symbol id="i-hand" viewBox="0 0 24 24"><path d="M7 12.5V6.8a1.4 1.4 0 0 1 2.8 0V11m0-.5V4.9a1.4 1.4 0 0 1 2.8 0V11m0-.5V5.9a1.4 1.4 0 0 1 2.8 0V12m0-3a1.4 1.4 0 0 1 2.8 0v5.5c0 3.6-2.3 6-5.9 6-3 0-4.5-1.3-5.9-3.8L4.2 13.9a1.5 1.5 0 0 1 2.5-1.5L8 14"/></symbol>
+<symbol id="i-flag" viewBox="0 0 24 24"><path d="M6 21V4M6 5h12l-3 4 3 4H6"/></symbol>
+<symbol id="i-leave" viewBox="0 0 24 24"><path d="M14 4H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h7M10.500 12H20m-3.500-3.500L20 12l-3.500 3.500"/></symbol>
 <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7L12 5M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7L12 19"/></symbol>
 <symbol id="i-play" viewBox="0 0 24 24"><path d="M7.5 5.2v13.6L18.5 12z" fill="currentColor"/></symbol>
 <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8.5 5.5v13M15.5 5.5v13" stroke-width="3"/></symbol>
 </defs></svg>
 
+<svg class="defs" aria-hidden="true"><defs>
+<g id="face-a"><path d="M18 100c2-22 16-30 32-30s30 8 32 30z" fill="#f2a7a0"/><path d="M42 58h16v16c-4 6-12 6-16 0z" fill="#b97a52"/><circle cx="50" cy="13" r="10" fill="#2c1d19"/><path d="M26 46c-2-22 10-31 24-31s26 9 24 31c0 8-2 12-4 16H30c-2-4-4-8-4-16z" fill="#2c1d19"/><path d="M32 42c8-1 14-5 18-11 4 6 10 10 18 11 1 15-7 25-18 25S31 57 32 42z" fill="#cf9068"/><path d="M41 46h.1M59 46h.1" stroke="#2c1d19" stroke-width="4.5" stroke-linecap="round"/><path d="M44 56c4 3.5 8 3.5 12 0" fill="none" stroke="#6b3a24" stroke-width="2.2" stroke-linecap="round"/></g>
+<g id="face-b"><path d="M16 100c2-22 17-29 34-29s32 7 34 29z" fill="#a5cdea"/><path d="M42 58h16v17c-4 5-12 5-16 0z" fill="#8a5737"/><path d="M31 40c0-14 8-20 19-20s19 6 19 20c0 17-7 28-19 28S31 57 31 40z" fill="#a76d48"/><path d="M29 40c-3-18 8-27 22-27 13 0 23 8 20 27-3-2-4-6-4-10-10 2-22 1-30-3-2 5-4 10-8 13z" fill="#1d1614"/><path d="M27 44C24 22 36 8 50 8s26 14 23 36" fill="none" stroke="#f0f4ec" stroke-width="4"/><rect x="22" y="38" width="9" height="17" rx="4.5" fill="#f0f4ec"/><rect x="69" y="38" width="9" height="17" rx="4.5" fill="#f0f4ec"/><path d="M42 45h.1M58 45h.1" stroke="#1d1614" stroke-width="4.5" stroke-linecap="round"/><path d="M44 56c4 3 8 3 12 0" fill="none" stroke="#4d2a18" stroke-width="2.2" stroke-linecap="round"/></g>
+<g id="lecture"><rect width="180" height="112" rx="5" fill="#0e1613"/><text class="hand" x="16" y="26" font-size="14" fill="#f0f4ec">Binary search: find 16</text><g fill="none" stroke="#a9bab0" stroke-width="1.5"><rect x="16" y="40" width="23" height="23" rx="2"/><rect x="41" y="40" width="23" height="23" rx="2"/><rect x="66" y="40" width="23" height="23" rx="2"/><rect x="91" y="40" width="23" height="23" rx="2"/><rect x="116" y="40" width="23" height="23" rx="2"/><rect x="141" y="40" width="23" height="23" rx="2"/></g><g class="hand" font-size="12" fill="#f0f4ec" text-anchor="middle"><text x="27.5" y="56.5">2</text><text x="52.5" y="56.5">5</text><text x="77.5" y="56.5">8</text><text x="102.5" y="56.5">12</text><text x="127.5" y="56.5">16</text><text x="152.5" y="56.5">23</text></g><g class="probe"><rect x="66" y="40" width="23" height="23" rx="2" fill="none" stroke="#f4d06f" stroke-width="2.5"/><path d="M77.5 82V69m-4 4.5 4-4.5 4 4.5" fill="none" stroke="#f4d06f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g><path d="M12 100h156" stroke="#31463d" stroke-width="3" stroke-linecap="round"/><circle class="head" cx="14" cy="100" r="5" fill="#f4d06f"/></g>
+<filter id="chalk" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".045" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="3.5"/></filter>
+</defs></svg>
+<div id="home">
+<header class="lhead"><a href="/" class="logo"><img src="/icon.svg" alt="" width="30" height="30">Study room</a></header>
+<section class="hero">
 <form id="join">
-  <div><h1>Study together, code side by side</h1><p id="joinInfo">Watch the same lecture at the same moment, talk on webcam, and share your screen when you want help.</p></div>
+  <div><h1>Study together, code side by side</h1><p id="joinInfo">Watch the same lecture at the same second as your friends. Talk on webcam, and show your screen when you get stuck.</p></div>
   <label>Your name<input type="text" id="name" maxlength="30" autocomplete="nickname" required></label>
   <button class="main" id="go">Create a room</button>
   <button type="button" id="nocam">Create without camera</button>
   <div id="joinNote" role="alert"></div>
+  <p id="rejoin" hidden>You left the room. <a>Join it again</a></p>
   <p class="fine">By continuing you accept our <a href="/terms" target="_blank">terms</a> and <a href="/privacy" target="_blank">privacy policy</a>, and the <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube Terms of Service</a>.</p>
 </form>
+<svg class="scene" viewBox="-6 -6 752 560" role="img" aria-label="Two friends in two different homes watch the same lecture at the same second">
+<g transform="translate(0 0)"><g filter="url(#chalk)"><rect width="340" height="330" rx="16" fill="#24372f" stroke="#f0f4ec" stroke-width="3"/><g fill="none" stroke="#f0f4ec" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="24" y="30" width="62" height="78" rx="3" fill="#101a22"/><path d="M55 30v78M24 69h62"/></g><path d="M74 42a9 9 0 1 0 6 13 8 8 0 0 1-6-13z" fill="#f4d06f"/><g fill="#f0f4ec"><circle cx="36" cy="46" r="1.6"/><circle cx="44" cy="84" r="1.6"/><circle cx="70" cy="90" r="1.6"/></g><path d="M292 0v44m-20 22c0-13 9-22 20-22s20 9 20 22z" fill="#f4d06f" stroke="#f0f4ec" stroke-width="2.5" stroke-linejoin="round"/><path d="M2 262h336" stroke="#f0f4ec" stroke-width="3"/><path d="M150 190h40v72h-40z" fill="#31463d"/><rect x="72" y="66" width="196" height="128" rx="10" fill="#31463d" stroke="#f0f4ec" stroke-width="3"/></g><use href="#lecture" x="80" y="74"/><g filter="url(#chalk)"><path d="M98 330c3-50 32-66 72-66s69 16 72 66z" fill="#f2a7a0" stroke="#f0f4ec" stroke-width="2.5"/><circle cx="170" cy="184" r="17" fill="#2c1d19" stroke="#f0f4ec" stroke-width="2.5"/><path d="M134 234c-2-27 14-41 36-41s38 14 36 41c-2 22-14 36-36 36s-34-14-36-36z" fill="#2c1d19" stroke="#f0f4ec" stroke-width="2.5"/><path d="M148 216c12-9 32-9 44 0M162 189c5-4 11-4 16 0" fill="none" stroke="#6b4a3e" stroke-width="2.5" stroke-linecap="round"/></g></g>
+<g transform="translate(400 206)"><g filter="url(#chalk)"><rect width="340" height="330" rx="16" fill="#22343a" stroke="#f0f4ec" stroke-width="3"/><g stroke="#f0f4ec" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 78h66M260 64h66" fill="none"/><path d="M20 78V44h11v34zM31 78V38h10v40z" fill="#f2a7a0"/><path d="m45 77 8-34 10 2.5-8 32z" fill="#a5cdea"/><path d="M276 64V46h24v18z" fill="#f2a7a0"/><path d="M288 46c-2-14-12-17-17-15 1 9 7 14 17 15zm0 0c0-17 8-23 16-22 1 12-6 20-16 22z" fill="#8fbf8b"/></g><path d="M2 262h336" stroke="#f0f4ec" stroke-width="3"/><path d="M150 190h40v72h-40z" fill="#31463d"/><rect x="72" y="66" width="196" height="128" rx="10" fill="#31463d" stroke="#f0f4ec" stroke-width="3"/></g><use href="#lecture" x="80" y="74"/><g filter="url(#chalk)"><path d="M92 330c3-48 34-63 78-63s75 15 78 63z" fill="#a5cdea" stroke="#f0f4ec" stroke-width="2.5"/><path d="M156 250h28v22c-8 6-20 6-28 0z" fill="#a76d48"/><path d="M136 228c-2-26 12-41 34-41s36 15 34 41c-1 20-12 32-34 32s-33-12-34-32z" fill="#1d1614" stroke="#f0f4ec" stroke-width="2.5"/><path d="M132 226c-3-32 14-49 38-49s41 17 38 49" fill="none" stroke="#f0f4ec" stroke-width="7"/><rect x="123" y="216" width="17" height="32" rx="8" fill="#f0f4ec"/><rect x="200" y="216" width="17" height="32" rx="8" fill="#f0f4ec"/></g></g>
+<path class="wire" d="M272 150C400 132 566 84 570 170C571 205 570 235 570 266" fill="none"/>
+<circle class="spark" r="7" fill="#f4d06f"/>
+<text class="hand" x="462" y="70" font-size="30" fill="#f4d06f">same second,</text><text class="hand" x="462" y="104" font-size="30" fill="#f4d06f">different homes</text>
+<text class="hand" x="18" y="366" font-size="23" fill="#a9bab0">Meera, at home</text><text class="hand" x="236" y="520" font-size="23" fill="#a9bab0">Kabir, at home</text>
+</svg>
+</section>
+<div id="more">
+<section class="wide">
+  <h2>The lecture and your friend's code, side by side</h2>
+  <p>Kabir is stuck on line 8 and shares a screen. You open it, talk it through and find the bug together. Try both layouts.</p>
+<div class="mock" data-view="split">
+  <div class="mbar"><span class="mwho">You, Kabir</span><div class="mmodes" role="group" aria-label="Try the two layouts"><button data-view="split" aria-pressed="true">Video and code</button><button data-view="code" aria-pressed="false">Code</button></div></div>
+  <div class="mbody">
+    <div class="mvideo"><svg viewBox="0 0 180 112" aria-hidden="true"><use href="#lecture"/></svg></div>
+    <div class="mcams"><div class="mcam a"><svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMax meet" aria-hidden="true"><use href="#face-a"/></svg><span>You</span></div><div class="mcam b"><svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMax meet" aria-hidden="true"><use href="#face-b"/></svg><span>Kabir</span><strong>Stuck</strong></div></div>
+    <div class="mscreen"><div class="mtitle">Kabir's screen</div><pre class="code"><i>1</i><b>def</b> <u>search</u>(nums, target):
+<i>2</i>    low, high = <em>0</em>, len(nums) - <em>1</em>
+<i>3</i>    <b>while</b> low &lt;= high:
+<i>4</i>        mid = (low + high) // <em>2</em>
+<i>5</i>        <b>if</b> nums[mid] == target:
+<i>6</i>            <b>return</b> mid
+<i>7</i>        <b>if</b> nums[mid] &lt; target:
+<i>8</i><mark>            low = mid</mark>  <s># loops forever</s>
+<i>9</i>        <b>else</b>:
+<i>10</i>            high = mid - <em>1</em></pre><pre class="code term">&gt;&gt;&gt; search([2, 5, 8, 12, 16, 23], 23)
+<s>still running…</s></pre></div>
+  </div>
+</div>
+</section>
+<section class="steps">
+  <h2>Three steps and you're studying</h2>
+  <ol>
+    <li><svg viewBox="0 0 200 130" aria-hidden="true"><g filter="url(#chalk)" fill="none" stroke="#f0f4ec" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M62 118V26l52-12v116z" fill="#f4d06f"/><path d="M62 26h74v92h-22"/><path d="M103 68v8"/><path d="M36 118h26M136 118h30"/><path d="M158 34v16m-8-8h16M36 52v12m-6-6h12" stroke="#f4d06f"/></g></svg><h3>Create a room</h3><p>Type your name. There is no account and nothing to install.</p></li>
+    <li><svg viewBox="0 0 200 130" aria-hidden="true"><g filter="url(#chalk)" fill="none" stroke="#f0f4ec" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M22 24h94a8 8 0 0 1 8 8v30a8 8 0 0 1-8 8H48L30 86V70h-8a8 8 0 0 1-8-8V32a8 8 0 0 1 8-8z" fill="#20302a"/><path d="M30 41h66M30 54h42" stroke="#f4d06f"/><path d="M180 66h-48a8 8 0 0 0-8 8v22a8 8 0 0 0 8 8h36l14 13v-13a6 6 0 0 0 6-6V74a8 8 0 0 0-8-8z" fill="#a5cdea"/><path d="m142 85 8 8 16-16" stroke="#15211c"/></g></svg><h3>Send the link</h3><p>Up to six people can join from a browser. Chrome or Edge works best.</p></li>
+    <li><svg viewBox="0 0 200 130" aria-hidden="true"><g filter="url(#chalk)" fill="none" stroke="#f0f4ec" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="12" y="26" width="78" height="54" rx="7" fill="#20302a"/><rect x="110" y="26" width="78" height="54" rx="7" fill="#20302a"/><path d="M43 41v24l20-12zM141 41v24l20-12z" fill="#f4d06f" stroke="#f4d06f"/><path d="M51 80v22h98V80"/><path d="M92 95l8 7-8 7" stroke="#f4d06f"/></g></svg><h3>Paste a YouTube lecture</h3><p>Play, pause and skip happen for everyone together.</p></li>
+  </ol>
+</section>
+<section class="two">
+  <div><h2>Pause together and try it yourself</h2><p>Add a checkpoint with a small task. When the lecture gets there, it pauses for everyone and you all write the code. It goes on when everyone is done.</p></div>
+  <svg class="pace" viewBox="0 0 520 270" role="img" aria-label="A lecture timeline with a checkpoint at 12:40. The task is: write binary search. Meera is done, Kabir is still coding."><g filter="url(#chalk)" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M16 226h488" stroke="#31463d" stroke-width="8"/><path d="M16 226h204" stroke="#f4d06f" stroke-width="8"/><path d="M220 238v-62" stroke="#a5cdea" stroke-width="4"/><path d="M390 238v-30" stroke="#a5cdea" stroke-width="4"/><path d="M390 208h22l-6 7 6 7h-22" fill="#a5cdea" stroke="#a5cdea" stroke-width="2"/><rect x="70" y="14" width="380" height="162" rx="14" fill="#26475c" stroke="#a5cdea" stroke-width="3"/></g><circle cx="220" cy="226" r="11" fill="#f4d06f"/><g class="hand" fill="#f0f4ec"><text x="94" y="52" font-size="26">Write binary search</text><text x="198" y="264" font-size="20" fill="#a9bab0">12:40</text></g><svg x="94" y="70" width="150" height="88" viewBox="0 0 150 88"><rect width="150" height="88" rx="8" fill="#24372f"/><svg x="35" y="8" width="80" height="80" viewBox="0 0 100 100"><use href="#face-a"/></svg></svg><svg x="276" y="70" width="150" height="88" viewBox="0 0 150 88"><rect width="150" height="88" rx="8" fill="#22343a"/><svg x="35" y="8" width="80" height="80" viewBox="0 0 100 100"><use href="#face-b"/></svg></svg><g font-size="13" font-weight="600"><rect x="101" y="77" width="46" height="22" rx="6" fill="#bfe3b4"/><text x="108" y="92.500" fill="#16310f">Done</text><rect x="283" y="77" width="56" height="22" rx="6" fill="#0f1814"/><text x="290" y="92.500" fill="#f0f4ec">Coding</text></g></svg>
+</section>
+<section class="two flip">
+  <div><h2>The lecture follows you into your code</h2><p>Switch to Code and the video floats beside your webcams while it keeps playing. Need a minute? Pause it, and it pauses for everyone, so nobody gets left behind.</p></div>
+  <svg class="pace" viewBox="0 0 520 300" role="img" aria-label="A code editor with the lecture and two webcams floating over it"><g filter="url(#chalk)"><rect x="6" y="8" width="500" height="284" rx="14" fill="#101a16" stroke="#f0f4ec" stroke-width="3"/><path d="M6 44h500" stroke="#f0f4ec" stroke-width="2.5"/><g fill="none" stroke-width="7" stroke-linecap="round"><path d="M34 76h46" stroke="#f2a7a0"/><path d="M96 76h120" stroke="#a5cdea"/><path d="M58 106h150" stroke="#f0f4ec"/><path d="M58 136h40" stroke="#f2a7a0"/><path d="M114 136h84" stroke="#f0f4ec"/><path d="M82 166h104" stroke="#f0f4ec"/><path d="M82 196h60" stroke="#f4d06f"/><path d="M58 226h118" stroke="#f0f4ec"/></g></g><g class="hand" font-size="20" fill="#a9bab0"><text x="24" y="33">search.py</text></g><g transform="rotate(1.500 380 170)"><rect x="262" y="64" width="226" height="214" rx="12" fill="#15211c" stroke="#f4d06f" stroke-width="3"/><svg x="271" y="73" width="208" height="130" viewBox="0 0 180 112"><use href="#lecture"/></svg><svg x="271" y="210" width="100" height="60" viewBox="0 0 100 60"><rect width="100" height="60" rx="6" fill="#24372f"/><svg x="20" width="60" height="60" viewBox="0 0 100 100"><use href="#face-a"/></svg></svg><svg x="379" y="210" width="100" height="60" viewBox="0 0 100 60"><rect width="100" height="60" rx="6" fill="#22343a"/><svg x="20" width="60" height="60" viewBox="0 0 100 100"><use href="#face-b"/></svg></svg></g></svg>
+</section>
+<section class="two facts">
+  <div><h3>VS Code is in the room</h3><p>Connect the VS Code on your laptop and it opens next to the lecture, with your own files and languages: Java, C++, Python and more. Or start with Python in the browser, with nothing to install.</p></div>
+  <div><h3>You choose what to share</h3><p>Friends see your screen only after you share it and they open it. Webcams, voice and screens go straight between you, and we never record them.</p></div>
+</section>
+<section class="last">
+  <p class="hand">Who are you studying with today?</p>
+  <a class="button main" href="#name" id="start">Create a room</a>
+</section>
+<footer><span>Made by Virat Gupta</span><a href="/privacy">Privacy</a><a href="/terms">Terms</a></footer>
+</div>
+</div>
 
 <header id="top" hidden>
   <div id="who"><button id="invite" class="main"><svg><use href="#i-link"/></svg><span>Copy invite link</span></button><span id="names"></span></div>
-  <nav id="modes" aria-label="Layout"><button data-set="split">Video and code</button><button data-set="code">Code</button></nav>
+  <nav id="modes" aria-label="Layout"><button data-set="split">Video<span> and code</span></button><button data-set="code">Code</button></nav>
   <div id="tools">
     <button id="stuck" title="Show everyone that you are stuck"><svg><use href="#i-hand"/></svg><span>I'm stuck</span></button>
     <button id="mic"><svg><use href="#i-mic"/></svg><span>Mute</span></button>
     <button id="cam"><svg><use href="#i-cam"/></svg><span>Camera off</span></button>
     <button id="share"><svg><use href="#i-screen"/></svg><span>Share screen</span></button>
+    <button id="leave" aria-label="Leave room"><svg><use href="#i-leave"/></svg><span>Leave room</span></button>
   </div>
 </header>
+<section id="task" aria-label="Checkpoint" hidden>
+  <svg><use href="#i-flag"/></svg>
+  <div id="taskWhat"><b id="taskText"></b><span id="taskTime"></span></div>
+  <div id="taskWho"></div>
+  <button id="taskDone" class="main">I'm done</button><button id="taskGo">Continue without waiting</button>
+</section>
 <section id="stage" hidden>
-  <h2>Your code</h2>
-  <p>Write in your own VS Code, next to this window. Your files stay on your laptop.</p>
-  <div class="row wrap"><a class="button" id="vscode" href="vscode://">Open VS Code</a><button id="float">Keep webcams on top</button></div>
-  <h2>Screens</h2>
-  <p id="stageText"></p>
-  <div id="people"></div>
+  <div id="bar">
+    <button id="laptop" class="main">Use my laptop's VS Code</button>
+    <button id="folder" hidden><span>Open a folder from my laptop</span></button>
+    <button id="float">Keep webcams on top</button>
+    <div id="people"></div>
+  </div>
+  <div id="work">
+    <iframe id="code" title="VS Code" allow="clipboard-read; clipboard-write; local-network-access; local-network; loopback-network"></iframe>
+    <div id="setup" hidden>
+      <h2>Connect the VS Code on your laptop</h2>
+      <p>Your files stay on your laptop as normal files, and you can run Java, C++, Python and anything else you have installed.</p>
+      <ol>
+        <li><b>Install the extension, once.</b> <a href="/study-room.vsix" download>Download it</a>. In VS Code, open Extensions, click the three dots at the top, choose "Install from VSIX" and pick the file.</li>
+        <li><b>Open VS Code and allow the connection.</b> Then come back to this page. <a class="button main" id="openLaptop" href="vscode://viratgupta.study-room/connect">Connect my VS Code</a></li>
+      </ol>
+      <p id="setupText" role="status"></p>
+      <button id="setupClose">Not now</button>
+    </div>
+  </div>
 </section>
 <section id="viewer" hidden>
   <div class="row"><b id="viewerName"></b><button id="viewerFull">Full screen</button><button id="viewerStop">Stop watching</button></div>
   <video id="screen" autoplay playsinline muted></video>
 </section>
+<div id="told" role="status"></div>
+<dialog id="pointBox" aria-labelledby="pointHead"><form id="pointForm" method="dialog">
+  <h2 id="pointHead">Add a checkpoint</h2>
+  <p>The video pauses here for everyone, and goes on when all of you are done.</p>
+  <label>What should everyone do?<input type="text" id="pointText" maxlength="200" placeholder="Write binary search without looking" autocomplete="off"></label>
+  <label>Pause the video at<input type="text" id="pointAt" maxlength="8" inputmode="numeric" autocomplete="off"></label>
+  <div id="pointNote" role="alert"></div>
+  <div class="row wrap"><button id="pointNow" class="main" value="now">Start it now</button><button id="pointSave" value="save">Save for later</button><button type="button" id="pointClose">Cancel</button></div>
+</form></dialog>
 <div id="grip" role="separator" aria-label="Resize" hidden></div>
 
 <main id="app" hidden>
   <form id="change"><input type="text" id="link" placeholder="Paste a YouTube link" aria-label="YouTube link" autocomplete="off"><button class="main">Watch together</button></form>
   <div id="note" role="status"></div>
+  <div id="floatBar"><span>Drag</span><button id="floatPlay"><svg><use href="#i-play"/></svg><span>Play for everyone</span></button><button id="floatPoint" aria-label="Add a checkpoint" title="Add a checkpoint"><svg><use href="#i-flag"/></svg></button><button id="floatSize">Bigger</button></div>
   <div id="player"><div id="yt"></div></div>
   <div id="title"></div>
-  <div class="row"><button id="play" aria-label="Play for everyone"><svg><use href="#i-play"/></svg></button><input id="seek" type="range" min="0" max="100" step="1" value="0" aria-label="Video position"><span id="time">0:00</span></div>
-  <div id="choice" class="row wrap" hidden><span>The video moved on while you were coding.</span>
-    <button id="catchup" class="main">Catch up</button><button id="own">Continue from my spot</button></div>
+  <div class="row"><button id="play"><svg><use href="#i-play"/></svg><span>Play for everyone</span></button><div id="line"><input id="seek" type="range" min="0" max="100" step="1" value="0" aria-label="Video position"><div id="marks"></div></div><span id="time">0:00</span></div>
+  <div id="points"><ul id="pointList"></ul><button id="pointAdd"><svg><use href="#i-flag"/></svg><span>Add a checkpoint</span></button></div>
   <div id="cams"></div>
   <details><summary>Connection details</summary><pre id="report"></pre></details>
   <div class="fine"><a href="/privacy" target="_blank">Privacy</a> &nbsp; <a href="/terms" target="_blank">Terms</a></div>
 </main>
 <noscript>Study room needs JavaScript.</noscript>
+<script src="/landing.js"></script>
 <script src="/room.js"></script>
 </body>
 </html>

@@ -1,0 +1,35 @@
+{
+  "name": "study-room",
+  "displayName": "Study Room",
+  "description": "Shows your own VS Code inside your study room, and runs the file you are on: Java, C, C++, C#, Python, JavaScript, TypeScript and more.",
+  "version": "1.0.0",
+  "publisher": "viratgupta",
+  "license": "MIT",
+  "engines": { "vscode": "^1.90.0" },
+  "categories": ["Other", "Education"],
+  "extensionKind": ["workspace"],
+  "main": "./extension.js",
+  "activationEvents": ["onStartupFinished", "onUri"],
+  "capabilities": { "untrustedWorkspaces": { "supported": "limited", "description": "Files run only after you trust their folder." } },
+  "contributes": {
+    "commands": [
+      { "command": "studyRoom.connect", "title": "Study Room: Connect to the website" },
+      { "command": "studyRoom.disconnect", "title": "Study Room: Disconnect" },
+      { "command": "studyRoom.run", "title": "Run This File", "icon": "$(play)" }
+    ],
+    "menus": {
+      "editor/title": [{ "command": "studyRoom.run", "group": "navigation@0", "when": "resourceLangId in studyRoom.languages && resourceScheme == file" }],
+      "commandPalette": [
+        { "command": "studyRoom.connect", "when": "!studyRoom.inside" },
+        { "command": "studyRoom.disconnect", "when": "studyRoom.connected" }
+      ]
+    },
+    "keybindings": [{ "command": "studyRoom.run", "key": "ctrl+alt+n", "when": "resourceLangId in studyRoom.languages" }],
+    "configuration": {
+      "title": "Study Room",
+      "properties": {
+        "studyRoom.site": { "type": "string", "scope": "machine", "default": "https://study-room.viratgupta.workers.dev", "description": "The only website that may show your VS Code." }
+      }
+    }
+  }
+}

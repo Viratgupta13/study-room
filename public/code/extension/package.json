@@ -1,0 +1,70 @@
+{
+  "name": "python-run",
+  "displayName": "Run Python",
+  "description": "Runs Python files inside the study room.",
+  "version": "1.0.0",
+  "publisher": "study-room",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "browser": "./extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "studyRoom.runFile",
+        "title": "Run Python File",
+        "icon": "$(play)"
+      },
+      {
+        "command": "studyRoom.stopFile",
+        "title": "Stop Python",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "studyRoom.otherLanguage",
+        "title": "Run This File",
+        "icon": "$(play)"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "studyRoom.runFile",
+          "group": "navigation@0",
+          "when": "resourceLangId == python && !studyRoom.running"
+        },
+        {
+          "command": "studyRoom.stopFile",
+          "group": "navigation@0",
+          "when": "studyRoom.running"
+        },
+        {
+          "command": "studyRoom.otherLanguage",
+          "group": "navigation@0",
+          "when": "resourceExtname =~ /^\\.(java|c|cpp|cc|cs|js|ts|go|rb|php|rs)$/ && !studyRoom.running"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "studyRoom.stopFile",
+          "when": "studyRoom.running"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "studyRoom.runFile",
+        "key": "f5",
+        "when": "resourceLangId == python"
+      },
+      {
+        "command": "studyRoom.runFile",
+        "key": "ctrl+f5",
+        "when": "resourceLangId == python"
+      }
+    ]
+  }
+}
