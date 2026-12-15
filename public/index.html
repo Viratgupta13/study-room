@@ -163,10 +163,10 @@
 <main id="app" hidden>
   <form id="change"><input type="text" id="link" placeholder="Paste a YouTube link" aria-label="YouTube link" autocomplete="off"><button class="main">Watch together</button></form>
   <div id="note" role="status"></div>
-  <div id="floatBar"><span>Drag</span><button id="floatPlay"><svg><use href="#i-play"/></svg><span>Play for everyone</span></button><button id="floatPoint" aria-label="Add a checkpoint" title="Add a checkpoint"><svg><use href="#i-flag"/></svg></button><button id="floatSize">Bigger</button></div>
+  <div id="floatBar"><span>Drag</span><button id="floatPlay"><svg><use href="#i-play"/></svg><span>Play for everyone</span></button><button id="floatBack" class="skip" aria-label="Back 10 seconds for everyone" title="Back 10 seconds">−10</button><button id="floatFwd" class="skip" aria-label="Forward 10 seconds for everyone" title="Forward 10 seconds">+10</button><button id="floatPoint" aria-label="Add a checkpoint" title="Add a checkpoint"><svg><use href="#i-flag"/></svg></button><button id="floatSize">Bigger</button></div>
   <div id="player"><div id="yt"></div></div>
   <div id="title"></div>
-  <div class="row"><button id="play"><svg><use href="#i-play"/></svg><span>Play for everyone</span></button><div id="line"><input id="seek" type="range" min="0" max="100" step="1" value="0" aria-label="Video position"><div id="marks"></div></div><span id="time">0:00</span></div>
+  <div class="row" id="controls"><button id="play"><svg><use href="#i-play"/></svg><span>Play for everyone</span></button><button id="back10" class="skip" aria-label="Back 10 seconds for everyone" title="Back 10 seconds">−10s</button><button id="fwd10" class="skip" aria-label="Forward 10 seconds for everyone" title="Forward 10 seconds">+10s</button><div id="line"><input id="seek" type="range" min="0" max="100" step="1" value="0" aria-label="Video position. Arrow keys skip 10 seconds"><div id="marks"></div><b id="peek" hidden></b></div><span id="time">0:00</span></div>
   <div id="points"><ul id="pointList"></ul><button id="pointAdd"><svg><use href="#i-flag"/></svg><span>Add a checkpoint</span></button></div>
   <div id="cams"></div>
   <details><summary>Connection details</summary><pre id="report"></pre></details>

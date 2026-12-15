@@ -140,6 +140,20 @@ try {
   await a.js(`$('play').click()`); await synced('playing together');
   await b.js(`$('seek').value=600;$('seek').onchange()`);
   await until(() => a.js('Math.abs(player.getCurrentTime()-600)<15'), 'seek'); await synced('skipping together');
+  const at = (p) => p.js('player.getCurrentTime()'), near = async (want, what) => { for (const p of [a, b]) await until(async () => Math.abs(await at(p) - want()) < 3, what, 120); };
+  let from = await at(a); await a.js(`$('fwd10').click()`); await sleep(150); await a.js(`$('fwd10').click()`); await sleep(150); await a.js(`$('fwd10').click()`);
+  let t0 = Date.now(); await near(() => from + 30 + (Date.now() - t0) / 1000, '+10 s three times for both');
+  from = await at(b); await b.js(`$('back10').click()`); t0 = Date.now(); await near(() => from - 10 + (Date.now() - t0) / 1000, '-10 s for both');
+  await synced('10 second skips');
+  await b.js('player.seekTo(1500,true)'); t0 = Date.now(); // with YouTube's own bar, inside the video
+  await near(() => 1500 + (Date.now() - t0) / 1000, 'skip made in the YouTube player'); await sleep(4000);
+  for (const p of [a, b]) assert(Math.abs(await at(p) - 1500 - (Date.now() - t0) / 1000) < 3, 'stayed where the YouTube player moved it');
+  await synced('skip made inside the YouTube player sticks');
+  await a.js(`$('seek').value=600;$('seek').onchange()`); await near(() => 600, 'back to 10:00');
+  const box = await a.js(`(r=>[r.left,r.width,r.top+r.height/2])($('seek').getBoundingClientRect())`);
+  await a.call('Input.dispatchMouseEvent', { type: 'mouseMoved', x: box[0] + 9 + (box[1] - 18) / 2, y: box[2] });
+  const half = await a.js(`[!$('peek').hidden,$('peek').textContent,fmt(Math.round($('seek').max/2))]`); assert(half[0] && half[1] === half[2], 'time shown under the pointer ' + half);
+  console.log('ok  -10 s and +10 s buttons, and the time under the pointer');
   await a.shot('room');
   await b.js(`$('link').value='https://youtu.be/kqtD5dpn9C8?t=60';$('change').requestSubmit()`);
   for (const p of [a, b]) await until(() => p.js(`player.getVideoData()?.video_id==='kqtD5dpn9C8'&&player.getPlayerState()===1`), 'new video');

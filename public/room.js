@@ -15,14 +15,14 @@ try { $('name').value = localStorage.getItem('name') || ''; } catch {}
 addEventListener('hashchange', () => { if ((linkRoom() || me.room) && linkRoom() !== me.room) location.reload(); }); // another invite opened in this tab
 
 let state = null, offset = 0, ice = [], local = null, player = null, ready = false;
-let myMode = 'split', loadedId = null, selfActionAt = 0, lastT = 0, lastTick = 0, dragging = false;
+let myMode = 'split', loadedId = null, selfActionAt = 0, lastT = 0, lastSeen = 0, lastTick = 0, dragging = false;
 let screen = null, watching = null; // my shared screen, and whose screen I am watching
 const peers = new Map();
 const report = { youtube: 'loading', camera: 'not asked', biggestGapMs: 0, hiddenFor: 0 };
 const fmt = (s) => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0'); };
 const note = (t) => { $('note').textContent = t; };
 const member = (pid) => state?.members.find((m) => m.pid === pid);
-const label = (id, icon, text, cls = '') => { const b = $(id); b.className = cls; b.querySelector('use').setAttribute('href', '#i-' + icon); b.querySelector('span').textContent = text; b.setAttribute('aria-label', text); };
+const label = (id, icon, text, cls = '') => { const b = $(id); b.className = cls; b.querySelector('use').setAttribute('href', '#i-' + icon); b.querySelector('span').textContent = text; b.setAttribute('aria-label', text); b.title = text; };
 
 const send = (msg) => { if (socket?.readyState === 1) socket.send(JSON.stringify(msg)); };
 
@@ -238,6 +238,11 @@ function setMode(mode) { myMode = mode; document.body.dataset.mode = mode; showM
 /* Shared state */
 function onState(s) {
   if (s.did) holdUntil = 0;
+  // News sent before the room heard about my own skip must not pull the video back.
+  if (pending) {
+    if (s.video.at >= pending.at - 500 || s.video.id !== pending.id || Date.now() + offset - pending.at > 5000) pending = null;
+    else s.video = state.video;
+  }
   state = s;
   const mine = member(me.pid);
   if (mine && mine.mode !== myMode) setMode(mine.mode);
@@ -422,12 +427,14 @@ function loadYouTube() {
 }
 let holdUntil = 0; // someone just used the YouTube player itself: leave it alone until the room has heard about it
 function applyVideo() {
-  if (!ready || !state || Date.now() < holdUntil) return;
+  if (!ready || !state) return;
+  noticePlayerSeek();
+  if (Date.now() < holdUntil) return;
   const v = state.video, st = player.getPlayerState(), length = player.getDuration() || 0;
   if (v.id === loadedId && length && target() >= length - 0.5) { if (st === YT.PlayerState.PLAYING && length - player.getCurrentTime() > 3) { selfActionAt = Date.now(); player.seekTo(length - 1, true); } return; } // the lecture is over
-  if (v.id !== loadedId) { loadedId = v.id; selfActionAt = Date.now(); lastT = target(); player[v.playing ? 'loadVideoById' : 'cueVideoById'](v.id, target()); return; }
+  if (v.id !== loadedId) { loadedId = v.id; selfActionAt = Date.now(); mark(target()); player[v.playing ? 'loadVideoById' : 'cueVideoById'](v.id, target()); return; }
   const unstarted = st === YT.PlayerState.CUED || st === -1;
-  if (!(unstarted && !v.playing) && Math.abs(player.getCurrentTime() - target()) > 1.5 && st !== YT.PlayerState.BUFFERING) { selfActionAt = Date.now(); lastT = target(); player.seekTo(target(), true); }
+  if (!(unstarted && !v.playing) && Math.abs(player.getCurrentTime() - target()) > 1.5 && st !== YT.PlayerState.BUFFERING) { selfActionAt = Date.now(); mark(target()); player.seekTo(target(), true); }
   if (v.playing && st !== YT.PlayerState.PLAYING && st !== YT.PlayerState.BUFFERING) { selfActionAt = Date.now(); player.playVideo(); }
   if (!v.playing && (st === YT.PlayerState.PLAYING || st === YT.PlayerState.BUFFERING)) { selfActionAt = Date.now(); player.pauseVideo(); }
 }
@@ -464,8 +471,51 @@ $('play').onclick = $('floatPlay').onclick = () => {
   note('');
   send({ type: 'video', playing, pos });
 };
-$('seek').oninput = () => { dragging = true; $('time').textContent = fmt(+$('seek').value); };
-$('seek').onchange = () => { dragging = false; blockedFor = 0; send({ type: 'video', pos: +$('seek').value }); };
+
+/* Skipping. My own player moves at once and the room follows, so nobody waits for the server to answer. */
+let pending = null; // my skip that the room has not confirmed yet, in room time
+const mark = (t) => { lastT = t; lastSeen = Date.now(); };
+function seekAll(pos, alreadyThere = false) {
+  if (!state) return;
+  const length = ready ? player.getDuration() || 0 : 0;
+  pos = Math.max(0, length ? Math.min(pos, length - 1) : pos);
+  pending = { id: state.video.id, at: Date.now() + offset };
+  state.video = { ...state.video, pos, at: pending.at };
+  blockedFor = 0; nudging = false; behind = 0;
+  if (ready) { mark(pos); selfActionAt = Date.now(); if (!alreadyThere) player.seekTo(pos, true); player.setPlaybackRate?.(1); }
+  showBar(pos);
+  send({ type: 'video', pos });
+}
+// Someone used YouTube's own bar or keys inside the video. A video that is only loading stays where it was, so that is not a skip.
+function noticePlayerSeek() {
+  const st = player.getPlayerState(), since = Date.now() - lastSeen;
+  if (document.hidden || dragging || Date.now() - selfActionAt < 2500 || since > 3000 || ![1, 2, 3].includes(st)) return;
+  const t = player.getCurrentTime() || 0;
+  if (t < lastT - 2 || t > lastT + since / 1000 * 1.3 + 2) { if (Math.abs(t - target()) > 2) seekAll(t, true); else mark(t); }
+}
+const bar = $('seek');
+function showBar(t) {
+  const length = player?.getDuration?.() || 0;
+  if (length) bar.max = Math.floor(length);
+  bar.value = t;
+  bar.style.setProperty('--p', (bar.max > 0 ? Math.min(100, t / bar.max * 100) : 0) + '%');
+  $('time').textContent = fmt(t) + ' / ' + fmt(length);
+}
+bar.onpointerdown = () => { dragging = true; };
+bar.onpointerup = bar.onpointercancel = () => setTimeout(() => { dragging = false; }, 150);
+bar.oninput = () => { dragging = true; bar.style.setProperty('--p', +bar.value / bar.max * 100 + '%'); $('time').textContent = fmt(+bar.value); };
+bar.onchange = () => { dragging = false; seekAll(+bar.value); };
+bar.onkeydown = (e) => {
+  const step = { ArrowLeft: -10, ArrowRight: 10, ArrowDown: -10, ArrowUp: 10, PageDown: -60, PageUp: 60 }[e.key];
+  if (step) { e.preventDefault(); seekAll(target() + step); }
+};
+// Shows the time under the pointer, so you can see where a click will take everyone.
+$('line').onpointermove = (e) => {
+  const r = bar.getBoundingClientRect(), x = Math.max(0, Math.min(1, (e.clientX - r.left - 9) / (r.width - 18)));
+  $('peek').hidden = false; $('peek').style.left = 9 + x * (r.width - 18) + 'px'; $('peek').textContent = fmt(Math.round(x * bar.max));
+};
+$('line').onpointerleave = () => { $('peek').hidden = true; };
+for (const [id, step] of [['back10', -10], ['fwd10', 10], ['floatBack', -10], ['floatFwd', 10]]) $(id).onclick = () => seekAll(target() + step);
 // Takes whatever people copy: address bar, share button, phone app, with or without extra text.
 function readLink(text) {
   text = text.trim();
@@ -576,18 +626,15 @@ setInterval(() => {
   if (document.hidden) report.hiddenFor += gap;
   showTaskTime();
   if (ready && state) {
+    applyVideo(); closeGap();
     const t = player.getCurrentTime() || 0, st = player.getPlayerState();
-    const expected = lastT + (st === YT.PlayerState.PLAYING ? gap / 1000 : 0);
-    const quiet = now - selfActionAt > 2500 && gap < 1500;
-    if (quiet && !document.hidden && (st === 1 || st === 2) && Math.abs(t - expected) > 4) send({ type: 'video', pos: t });
-    else { applyVideo(); closeGap(); }
-    lastT = player.getCurrentTime() || 0;
+    mark(t);
     // Some browsers, mostly on phones, only start a video after a tap on it.
     blockedFor = state.video.playing && [-1, 5].includes(st) && !document.hidden ? blockedFor + gap : 0;
     if (blockedFor > 5000 && !$('note').textContent) note('Tap play on the video once, so your browser lets it start.');
     if (st === 1 && $('note').textContent.startsWith('Tap play')) note('');
     $('title').textContent = player.getVideoData?.()?.title || '';
-    if (!dragging) { $('seek').max = Math.floor(player.getDuration() || 100); $('seek').value = t; $('time').textContent = fmt(t) + ' / ' + fmt(player.getDuration() || 0); }
+    if (!dragging) showBar(t);
     showMarks(player.getDuration() || 0);
   }
   $('report').textContent = [
