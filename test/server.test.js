@@ -107,7 +107,9 @@ test('bad input is ignored and floods are cut off', async () => {
   a.send({ type: 'time', sent: 5 }); await a.until(() => a.got.some((m) => m.type === 'time' && m.sent === 5 && Math.abs(m.now - Date.now()) < 500), 'time');
   for (const m of ['not json', 'null', '5', { type: 'mode', mode: 'talk' }, { type: 'video', id: '<script>', pos: -5 }, { type: 'nope' }]) a.send(m);
   await sleep(300);
-  assert.equal(a.state().video.id, 'rfscVS0vtbw');
+  assert.equal(a.state().video.id, null); // a new room has no lecture until someone picks one
+  a.send({ type: 'video', playing: true }); await sleep(200);
+  assert.equal(a.state().video.playing, false);
   assert.equal(a.state().video.pos, 0);
   for (let i = 0; i < 600; i++) a.send({ type: 'nope' });
   assert.equal(await a.closed, 1008);
@@ -169,8 +171,22 @@ test('a checkpoint can be started now, continued by anyone, removed, and stays w
   c.send({ type: 'unpoint', id: c.state().points[0].id }); await c.until(() => c.state().points.length === 0, 'removed');
 });
 
+test('the speed is the same for everyone, and the room clock follows it', async () => {
+  const room = code(), a = await person(room, 'A'), b = await person(room, 'B');
+  a.send({ type: 'video', id: 'rfscVS0vtbw', playing: true, pos: 0 }); await b.until(() => b.state()?.video.playing, 'play');
+  a.send({ type: 'video', pos: 10, rate: 2 }); await b.until(() => b.state().video.rate === 2, 'speed');
+  assert.equal(b.state().did.what, 'sped');
+  const began = Date.now(); b.send({ type: 'point', video: 'rfscVS0vtbw', at: 16, text: 'Now' });
+  await b.until(() => b.state().task, 'checkpoint at double speed'); assert(Date.now() - began < 3600, 'after 3 seconds, not 6');
+  b.send({ type: 'continue', task: b.state().task.id }); await b.until(() => b.state().video.playing, 'go on'); assert.equal(b.state().video.rate, 2);
+  await sleep(1000); b.send({ type: 'video', playing: false }); await b.until(() => !b.state().video.playing, 'pause');
+  assert(b.state().video.pos > 17.8 && b.state().video.pos < 19.5, 'two seconds of lecture in one');
+  a.send({ type: 'video', rate: 99 }); a.send({ type: 'video', rate: 'x' }); await sleep(200); assert.equal(b.state().video.rate, 2);
+});
+
 test('when the only one still working leaves, the video goes on', async () => {
   const room = code(), a = await person(room, 'A'), b = await person(room, 'B');
+  a.send({ type: 'video', id: 'rfscVS0vtbw', playing: false, pos: 0 }); await a.until(() => a.state()?.video.id === 'rfscVS0vtbw', 'lecture');
   a.send({ type: 'point', video: 'rfscVS0vtbw', at: 50, text: 'Now', start: true });
   await a.until(() => a.state()?.task, 'start');
   a.send({ type: 'status', status: 'Done', task: a.state().task.id }); await a.until(() => a.state().members.some((m) => m.status === 'Done'), 'done');

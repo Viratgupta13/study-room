@@ -112,6 +112,24 @@ try {
     ],
   });
   window.vs = vs;
+  /* The AI tutor in the room page puts exercises here and reads them back to check them. */
+  const folderHandle = () => (folder === SAVED ? navigator.storage.getDirectory().then((r) => r.getDirectoryHandle('my-code')) : handles('readonly', (s) => s.get(folder)));
+  const exists = (dir, name) => dir.getFileHandle(name).then(() => true, () => false);
+  window.putFile = async (name, text) => {
+    const dir = await folderHandle(), dot = name.lastIndexOf('.'), stem = dot > 0 ? name.slice(0, dot) : name, ext = dot > 0 ? name.slice(dot) : '';
+    let file = name;
+    for (let n = 2; await exists(dir, file); n++) file = `${stem}_${n}${ext}`; // never over someone's own file
+    const out = await (await dir.getFileHandle(file, { create: true })).createWritable();
+    await out.write(text); await out.close();
+    await vs.commands.executeCommand('vscode.open', uri(folder + '/' + file));
+    return file;
+  };
+  window.getFile = async (name) => {
+    await vs.commands.executeCommand('workbench.action.files.saveAll').catch(() => {});
+    await new Promise((r) => setTimeout(r, 200));
+    const dir = await folderHandle();
+    try { return await (await (await dir.getFileHandle(name)).getFile()).text(); } catch { return null; }
+  };
   $('start').remove();
   window.codeReady = true;
   parent.postMessage('code-ready', location.origin);

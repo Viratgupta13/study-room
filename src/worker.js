@@ -1,13 +1,14 @@
 // Each room is one Durable Object. It keeps who is here and where the video is, and passes call setup
 // between people. Webcams, voice and screens go directly between them and never come through here.
 import { DurableObject } from 'cloudflare:workers';
+import { handleAi } from './tutor.js';
+export { Tutor } from './tutor.js';
 
 const MAX_PEOPLE = 6; // everyone sends video to everyone, so more than this gets slow
 const MAX_MESSAGE = 64 * 1024;
 const MODES = ['split', 'code'];
 const STATUSES = ['Watching', 'Coding', 'Stuck', 'Done'];
 const ICE = [{ urls: 'stun:stun.cloudflare.com:3478' }];
-const FIRST_VIDEO = 'rfscVS0vtbw';
 const KEEP_EMPTY_ROOM = 30 * 24 * 3600 * 1000;
 const MAX_POINTS = 30, MAX_VIDEOS = 50; // checkpoints per video, and videos with checkpoints per room
 const SILENT_TOO_LONG = 150 * 1000; // pages ping every 20s, or once a minute when Chrome slows a hidden tab
@@ -15,6 +16,7 @@ const SILENT_TOO_LONG = 150 * 1000; // pages ping every 20s, or once a minute wh
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === '/api/ai') return handleAi(request, env);
     if (url.pathname !== '/ws') return new Response('Not found', { status: 404 });
     if (request.headers.get('upgrade') !== 'websocket') return new Response('WebSocket only', { status: 426 });
     // Other websites must not be able to use rooms through a visitor's browser.
@@ -29,9 +31,10 @@ export default {
   },
 };
 
-const position = (v) => (v.playing ? v.pos + (Date.now() - v.at) / 1000 : v.pos);
+const speed = (v) => v.rate || 1; // rooms saved before speeds existed have none
+const position = (v) => (v.playing ? v.pos + (Date.now() - v.at) / 1000 * speed(v) : v.pos);
 const usual = (mode) => (mode === 'code' ? 'Coding' : 'Watching');
-const whatChanged = (a, b) => (a.id !== b.id ? 'changed' : a.playing !== b.playing ? (b.playing ? 'played' : 'paused') : 'skipped');
+const whatChanged = (a, b) => (a.id !== b.id ? 'changed' : a.playing !== b.playing ? (b.playing ? 'played' : 'paused') : speed(a) !== b.rate ? 'sped' : 'skipped');
 const tell = (ws, msg) => { try { ws.send(JSON.stringify(msg)); } catch {} };
 
 export class Room extends DurableObject {
@@ -42,7 +45,7 @@ export class Room extends DurableObject {
     // Answered without waking the room up.
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
     ctx.blockConcurrencyWhile(async () => {
-      this.video = (await ctx.storage.get('video')) || { id: FIRST_VIDEO, playing: false, pos: 0, at: Date.now() };
+      this.video = (await ctx.storage.get('video')) || { id: null, playing: false, pos: 0, at: Date.now() }; // a new room waits for someone to pick a lecture
       this.task = (await ctx.storage.get('task')) || null; // the checkpoint everyone is working on now
       await this.loadPoints();
     });
@@ -72,7 +75,7 @@ export class Room extends DurableObject {
     const people = this.people(except);
     const state = {
       type: 'state', now: Date.now(), video: this.video, points: this.points, task: this.task, did,
-      members: people.map(({ me }) => ({ pid: me.pid, name: me.name, status: me.status, mode: me.mode, screen: me.screen })),
+      members: people.map(({ me }) => ({ pid: me.pid, name: me.name, status: me.status, mode: me.mode, screen: me.screen, mic: me.mic, cam: me.cam })),
     };
     for (const { ws } of people) tell(ws, state);
   }
@@ -108,7 +111,7 @@ export class Room extends DurableObject {
     // Done counts only for the checkpoint it was pressed for.
     const known = STATUSES.includes(msg.status) && (msg.status !== 'Done' || (this.task && msg.task === this.task.id));
     const me = {
-      pid: crypto.randomUUID(), key, name: name.trim().slice(0, 30), since: Date.now(), mode, screen: msg.screen === true,
+      pid: crypto.randomUUID(), key, name: name.trim().slice(0, 30), since: Date.now(), mode, screen: msg.screen === true, mic: msg.mic === true, cam: msg.cam === true,
       status: known ? msg.status : usual(mode),
     };
     ws.serializeAttachment(me);
@@ -123,20 +126,22 @@ export class Room extends DurableObject {
     switch (msg.type) {
       case 'video': {
         const v = this.video, id = /^[\w-]{11}$/.test(msg.id || '') ? msg.id : v.id;
+        if (!id) return false; // nothing to play yet
         const playing = typeof msg.playing === 'boolean' ? msg.playing : v.playing;
         let pos = Number.isFinite(msg.pos) ? Math.max(0, msg.pos) : position(v), passed = v.passed;
+        const rate = Number.isFinite(msg.rate) ? Math.min(2, Math.max(0.25, msg.rate)) : speed(v);
         // A player that runs a moment ahead must not carry everyone past a checkpoint by pausing.
         const next = this.next();
         if (id === v.id && v.playing && !playing && next && pos >= next.at && pos < next.at + 3) pos = next.at - 0.1;
-        const what = msg.ended ? true : whatChanged(v, { id, playing });
+        const what = msg.ended ? true : whatChanged(v, { id, playing, rate });
         // Playing, or opening another video, ends the checkpoint for everyone.
         if (this.task && (playing || id !== v.id)) { passed = this.task.id; await this.setTask(null); }
-        await this.setVideo({ id, playing, pos, at: Date.now(), passed: id === v.id ? passed : undefined });
+        await this.setVideo({ id, playing, pos, rate, at: Date.now(), passed: id === v.id ? passed : undefined });
         return what;
       }
       case 'point': {
         const text = typeof msg.text === 'string' ? msg.text.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
-        if (!text || !Number.isFinite(msg.at) || msg.at > 360000 || msg.video !== this.video.id) return false;
+        if (!text || !this.video.id || !Number.isFinite(msg.at) || msg.at > 360000 || msg.video !== this.video.id) return false;
         const at = Math.max(1, Math.floor(msg.at)), key = 'points:' + this.video.id;
         // Two checkpoints at nearly the same moment would interrupt twice, so the newer one takes the place.
         const others = this.points.filter((p) => Math.abs(p.at - at) >= 5);
@@ -170,6 +175,11 @@ export class Room extends DurableObject {
       case 'status':
         if (!STATUSES.includes(msg.status) || (msg.status === 'Done' && (!this.task || msg.task !== this.task.id))) return false;
         me.status = msg.status;
+        ws.serializeAttachment(me);
+        return true;
+      case 'media':
+        // Whether this person's mic and camera are on, so the others can show a muted sign or a picture instead.
+        me.mic = msg.mic === true; me.cam = msg.cam === true;
         ws.serializeAttachment(me);
         return true;
       case 'screen':
@@ -224,7 +234,7 @@ export class Room extends DurableObject {
     const people = this.people(except), v = this.video, next = v.playing && !this.task && this.next();
     const when = !people.length ? Date.now() + KEEP_EMPTY_ROOM
       : this.allDone(people) ? Date.now() + 10000 // the last one working left; they may only have lost their connection
-      : next ? v.at + (next.at - v.pos) * 1000 : 0;
+      : next ? v.at + (next.at - v.pos) / speed(v) * 1000 : 0;
     await (when ? this.ctx.storage.setAlarm(Math.max(Date.now(), when)) : this.ctx.storage.deleteAlarm());
   }
 

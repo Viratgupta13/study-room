@@ -25,6 +25,9 @@
 <symbol id="i-flag" viewBox="0 0 24 24"><path d="M6 21V4M6 5h12l-3 4 3 4H6"/></symbol>
 <symbol id="i-leave" viewBox="0 0 24 24"><path d="M14 4H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h7M10.500 12H20m-3.500-3.500L20 12l-3.500 3.500"/></symbol>
 <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7L12 5M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7L12 19"/></symbol>
+<symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3.5c.6 4.3 2.2 6 6.5 6.5-4.3.6-5.9 2.2-6.5 6.5-.6-4.3-2.2-5.9-6.5-6.5 4.3-.5 5.9-2.2 6.5-6.5zM18.5 15.5c.3 1.9 1 2.6 2.9 2.9-1.9.3-2.6 1-2.9 2.9-.3-1.9-1-2.6-2.9-2.9 1.9-.3 2.6-1 2.9-2.9z"/></symbol>
+<symbol id="i-send" viewBox="0 0 24 24"><path d="M4.5 12h13M12.5 6l6 6-6 6"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
 <symbol id="i-play" viewBox="0 0 24 24"><path d="M7.5 5.2v13.6L18.5 12z" fill="currentColor"/></symbol>
 <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8.5 5.5v13M15.5 5.5v13" stroke-width="3"/></symbol>
 </defs></svg>
@@ -44,6 +47,7 @@
   <button class="main" id="go">Create a room</button>
   <button type="button" id="nocam">Create without camera</button>
   <div id="joinNote" role="alert"></div>
+  <div id="myRooms" hidden><h2>Your rooms</h2><ul></ul><p class="fine">Open one to carry on where you left off. A room is deleted after 30 days without use.</p></div>
   <p id="rejoin" hidden>You left the room. <a>Join it again</a></p>
   <p class="fine">By continuing you accept our <a href="/terms" target="_blank">terms</a> and <a href="/privacy" target="_blank">privacy policy</a>, and the <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube Terms of Service</a>.</p>
 </form>
@@ -111,9 +115,8 @@
   <div id="who"><button id="invite" class="main"><svg><use href="#i-link"/></svg><span>Copy invite link</span></button><span id="names"></span></div>
   <nav id="modes" aria-label="Layout"><button data-set="split">Video<span> and code</span></button><button data-set="code">Code</button></nav>
   <div id="tools">
+    <button id="aiOpen" aria-pressed="false" title="AI tutor: ask about the lecture, notes and practice"><svg><use href="#i-spark"/></svg><span>AI tutor</span></button>
     <button id="stuck" title="Show everyone that you are stuck"><svg><use href="#i-hand"/></svg><span>I'm stuck</span></button>
-    <button id="mic"><svg><use href="#i-mic"/></svg><span>Mute</span></button>
-    <button id="cam"><svg><use href="#i-cam"/></svg><span>Camera off</span></button>
     <button id="share"><svg><use href="#i-screen"/></svg><span>Share screen</span></button>
     <button id="leave" aria-label="Leave room"><svg><use href="#i-leave"/></svg><span>Leave room</span></button>
   </div>
@@ -145,6 +148,32 @@
     </div>
   </div>
 </section>
+<aside id="ai" aria-label="AI tutor" hidden>
+  <div id="aiHead"><div><b>AI tutor</b><span id="aiWhere">Knows where you are in the lecture</span></div><button id="aiClose" aria-label="Close the AI tutor" title="Close"><svg><use href="#i-close"/></svg></button></div>
+  <nav id="aiTabs" role="tablist" aria-label="AI tutor"><button role="tab" data-tab="ask" aria-selected="true">Ask</button><button role="tab" data-tab="notes" aria-selected="false">Notes</button><button role="tab" data-tab="practice" aria-selected="false">Practice</button></nav>
+  <section id="aiAsk" class="aiPane" role="tabpanel">
+    <div id="aiLog" aria-live="polite">
+      <div class="aiHello"><svg><use href="#i-spark"/></svg><p><b>Stuck on something in the video?</b>Ask me. I watch the lecture with you, so "what did he just say?" works.</p></div>
+    </div>
+    <div id="aiChips"><button data-explain="short">Explain the last 3 minutes</button><button data-explain="simple">Explain it simply</button><button data-explain="exam">Exam points of this part</button></div>
+    <form id="aiForm"><textarea id="aiInput" rows="1" maxlength="4000" placeholder="Ask about the lecture…" aria-label="Your question"></textarea><button class="main" id="aiSend" aria-label="Send" title="Send"><svg><use href="#i-send"/></svg></button></form>
+  </section>
+  <section id="aiNotes" class="aiPane" role="tabpanel" hidden>
+    <div class="aiRow"><div id="aiStyle" class="aiSeg" role="radiogroup" aria-label="Kind of summary"><button role="radio" data-style="short" aria-checked="true">Short</button><button role="radio" data-style="exam" aria-checked="false">Exam</button><button role="radio" data-style="simple" aria-checked="false">Simple</button></div><button id="aiSummary" class="main">Summary up to now</button></div>
+    <div id="aiSummaryOut"></div>
+    <h3>Lecture map <span>Click a topic to jump there for everyone</span></h3>
+    <p id="aiMapNote" class="aiQuiet"></p>
+    <ol id="aiMap"></ol>
+  </section>
+  <section id="aiPractice" class="aiPane" role="tabpanel" hidden>
+    <div class="aiCards">
+      <button id="aiQuiz" class="aiCard"><b>Quiz me</b><span>5 questions on what you have watched so far</span></button>
+      <button id="aiExercise" class="aiCard"><b>Coding exercise</b><span>Opens in VS Code, then I check your answer</span></button>
+    </div>
+    <div id="aiPracticeOut"></div>
+  </section>
+  <p id="aiFine">Answers come from Google Gemini and can be wrong. <span id="aiLeft"></span></p>
+</aside>
 <section id="viewer" hidden>
   <div class="row"><b id="viewerName"></b><button id="viewerFull">Full screen</button><button id="viewerStop">Stop watching</button></div>
   <video id="screen" autoplay playsinline muted></video>
@@ -164,10 +193,11 @@
   <form id="change"><input type="text" id="link" placeholder="Paste a YouTube link" aria-label="YouTube link" autocomplete="off"><button class="main">Watch together</button></form>
   <div id="note" role="status"></div>
   <div id="floatBar"><span>Drag</span><button id="floatPlay"><svg><use href="#i-play"/></svg><span>Play for everyone</span></button><button id="floatBack" class="skip" aria-label="Back 10 seconds for everyone" title="Back 10 seconds">−10</button><button id="floatFwd" class="skip" aria-label="Forward 10 seconds for everyone" title="Forward 10 seconds">+10</button><button id="floatPoint" aria-label="Add a checkpoint" title="Add a checkpoint"><svg><use href="#i-flag"/></svg></button><button id="floatSize">Bigger</button></div>
-  <div id="player"><div id="yt"></div></div>
+  <div id="player"><div id="yt"></div><div id="empty" hidden><svg><use href="#i-play"/></svg><b>Pick a lecture to start</b><span>Paste a YouTube link in the box above. Everyone in the room watches it together, at the same second.</span></div></div>
   <div id="title"></div>
   <div class="row" id="controls"><button id="play"><svg><use href="#i-play"/></svg><span>Play for everyone</span></button><button id="back10" class="skip" aria-label="Back 10 seconds for everyone" title="Back 10 seconds">−10s</button><button id="fwd10" class="skip" aria-label="Forward 10 seconds for everyone" title="Forward 10 seconds">+10s</button><div id="line"><input id="seek" type="range" min="0" max="100" step="1" value="0" aria-label="Video position. Arrow keys skip 10 seconds"><div id="marks"></div><b id="peek" hidden></b></div><span id="time">0:00</span></div>
   <div id="points"><ul id="pointList"></ul><button id="pointAdd"><svg><use href="#i-flag"/></svg><span>Add a checkpoint</span></button></div>
+  <div id="camGrip" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="Resize the video and the webcams. Arrow keys move it" title="Drag to resize. Double-click for the usual size"></div>
   <div id="cams"></div>
   <details><summary>Connection details</summary><pre id="report"></pre></details>
   <div class="fine"><a href="/privacy" target="_blank">Privacy</a> &nbsp; <a href="/terms" target="_blank">Terms</a></div>
@@ -175,5 +205,6 @@
 <noscript>Study room needs JavaScript.</noscript>
 <script src="/landing.js"></script>
 <script src="/room.js"></script>
+<script src="/tutor.js"></script>
 </body>
 </html>

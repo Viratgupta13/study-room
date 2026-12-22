@@ -17,7 +17,8 @@ async function until(check, what, tries = 100) {
   for (let i = 0; i < tries; i++) { const v = await check(); if (v) return v; await sleep(250); }
   throw new Error('Timed out: ' + what);
 }
-const startServer = () => spawn('node_modules/.bin/wrangler', ['dev', '--port', String(PORT), '--inspector-port', '0'], { stdio: 'ignore', detached: true });
+const saved = fs.mkdtempSync(path.join(os.tmpdir(), 'study-room-')); // fresh daily AI counts each run, kept across the restart below
+const startServer = () => spawn('node_modules/.bin/wrangler', ['dev', '--port', String(PORT), '--inspector-port', '0', '--var', 'AI_FAKE:1', '--persist-to', saved], { stdio: 'ignore', detached: true });
 const stop = (p) => { try { process.kill(-p.pid); } catch {} };
 const up = () => fetch(base).then((r) => r.ok, () => false);
 
@@ -85,6 +86,10 @@ try {
   const link = await a.js('navigator.clipboard.readText()');
   assert.match(link, /\/#room=[a-z0-9]{20}$/); assert(link.startsWith(base));
   console.log('ok  room created and invite link copied');
+  assert(await a.js(`!$('empty').hidden&&document.body.classList.contains('novideo')`), 'a new room asks for a lecture');
+  await a.js(`send({type:'video',id:'rfscVS0vtbw',playing:false,pos:0})`); // what pasting a link does, without starting it yet
+  await until(() => a.js(`$('empty').hidden&&state.video.id==='rfscVS0vtbw'`), 'lecture picked');
+  console.log('ok  a new room starts empty and waits for a lecture');
 
   const code = (f) => a.js(`(()=>{const d=$('code').contentDocument;return ${f}})()`);
   await until(() => a.js(`!!$('code').contentWindow.codeReady`), 'VS Code', 240);
@@ -120,6 +125,32 @@ try {
   await until(() => code(`d.querySelector('.explorer-folders-view')?.innerText.includes('helper.py')`), 'own files again');
   console.log('ok  VS Code is in the page: runs Python, asks for input, saves files, stops an endless loop');
 
+  if (!live) { // the live site would use the real AI and its daily quota
+    await a.js(`$('aiOpen').click()`);
+    assert(await a.js(`$('stage').getBoundingClientRect().width>=540`), 'code keeps room beside the tutor');
+    await until(() => a.js(`$('aiMap').children.length>0`), 'lecture map');
+    await a.js(`document.querySelector('#aiChips button').click()`);
+    await until(() => a.js(`!!document.querySelector('.msg.ai:not(.wait) .ts')`), 'explanation with a time in it');
+    await a.js(`$('aiInput').value='What is slicing?';$('aiForm').requestSubmit()`);
+    await until(() => a.js(`document.querySelectorAll('.msg.ai:not(.wait)').length===2`), 'answer to a question');
+    await a.js(`document.querySelector('[data-tab=practice]').click();$('aiQuiz').click()`);
+    await until(() => a.js(`!!document.querySelector('.opts button')`), 'quiz');
+    await a.js(`document.querySelectorAll('.opts button')[1].click()`);
+    assert.match(await a.js(`document.querySelector('.score').textContent`), /1 of 1/);
+    await a.js(`$('aiExercise').click()`);
+    await until(() => code(`[...d.querySelectorAll('.tab')].some(t=>t.textContent.includes('count_vowels.py'))`), 'exercise opened in VS Code');
+    const check = `[...document.querySelectorAll('.exercise button')].find(b=>b.textContent==='Check my answer')`;
+    await a.js(`${check}.click()`); await until(() => a.js(`document.querySelector('.verdict')?.textContent==='Not yet'`), 'starting code is not an answer');
+    await file('count_vowels.py', 'def count_vowels(s):\n    return sum(1 for c in s if c in "aeiou")\n');
+    await a.js(`${check}.click()`); await until(() => a.js(`document.querySelector('.verdict')?.textContent==='Correct'`), 'answer checked from VS Code');
+    await a.js(`$('aiExercise').click()`);
+    await until(() => code(`[...d.querySelectorAll('.tab')].some(t=>t.textContent.includes('count_vowels_2.py'))`), 'second exercise in a new file');
+    assert.match(await file('count_vowels.py'), /sum\(1 for/, 'own answer was not overwritten');
+    await a.shot('tutor');
+    await a.js(`$('aiClose').click()`);
+    console.log('ok  AI tutor: explains, answers, quizzes, puts an exercise in VS Code and checks it');
+  }
+
   b = await open(link, 1100, 760);
   assert.equal(await b.js(`$('go').textContent`), 'Join with camera');
   await b.shot('invited');
@@ -127,6 +158,23 @@ try {
   const connected = `[...peers.values()].some(p=>p.pc.connectionState==='connected'&&p.el.querySelector('video').videoWidth>0)`;
   for (const p of [a, b]) await until(() => p.js(connected), 'webcam call');
   console.log('ok  friend joined with the link, webcam call works');
+  for (const p of [a, b]) assert(await p.js(`[...document.querySelectorAll('#cams .cam')].every(c=>c.offsetWidth<=210)`), 'webcams keep their size');
+  const drag = async (by) => {
+    const [x, y] = await a.js(`(r=>[r.left+r.width/2,r.top+r.height/2])($('camGrip').getBoundingClientRect())`), mouse = (type, dy, buttons) => a.call('Input.dispatchMouseEvent', { type, x, y: y + dy, button: 'left', buttons, clickCount: 1 });
+    await mouse('mousePressed', 0, 1); await mouse('mouseMoved', by / 2, 1); await mouse('mouseMoved', by, 1); await mouse('mouseReleased', by, 0);
+    return a.js(`[$('player').offsetHeight,$('cams').offsetHeight]`);
+  };
+  const usual = await a.js(`[$('player').offsetHeight,$('cams').offsetHeight]`), down = await drag(60); await a.shot('cams-small'); const back = await drag(-40);
+  assert(down[0] > usual[0] + 40 && down[1] < usual[1] - 40, 'dragging down gives the lecture room ' + [usual, down]); assert(back[0] < down[0] && back[1] > down[1], 'and up takes it back');
+  await a.js(`$('camGrip').dispatchEvent(new MouseEvent('dblclick'))`); assert.deepEqual(await a.js(`[$('player').offsetHeight,$('cams').offsetHeight]`), usual);
+  console.log('ok  the bar above the webcams resizes the lecture');
+  await b.js(`$('cam').click();$('mic').click()`);
+  const friend = `tileOf(state.members.find(m=>m.name==='Aman').pid)`;
+  await until(() => a.js(`${friend}.classList.contains('nocam')&&!${friend}.querySelector('.quiet').hidden&&getComputedStyle(${friend}.querySelector('.face')).display==='block'`), 'face and muted sign for the friend');
+  assert(await b.js(`tileOf('me').classList.contains('nocam')&&$('mic').classList.contains('off')`));
+  await b.js(`$('cam').click();$('mic').click()`);
+  await until(() => a.js(`!${friend}.classList.contains('nocam')&&${friend}.querySelector('.quiet').hidden`), 'camera and mic back');
+  console.log('ok  webcams keep their size; camera off shows a face, mute shows a sign, both from buttons on your own picture');
 
   for (const p of [a, b]) await until(() => p.js('ready'), 'YouTube');
   const apart = async () => {
@@ -149,6 +197,17 @@ try {
   await near(() => 1500 + (Date.now() - t0) / 1000, 'skip made in the YouTube player'); await sleep(4000);
   for (const p of [a, b]) assert(Math.abs(await at(p) - 1500 - (Date.now() - t0) / 1000) < 3, 'stayed where the YouTube player moved it');
   await synced('skip made inside the YouTube player sticks');
+  // Faster, chosen inside the YouTube player: both play at that speed and nobody is pulled back.
+  await b.js('player.setPlaybackRate(1.5)');
+  for (const p of [a, b]) await until(() => p.js('state.video.rate===1.5&&player.getPlaybackRate()===1.5'), 'faster for both');
+  assert.match(await a.js(`$('told').textContent`), /Aman set the speed to 1\.5x/);
+  const backs = `(async()=>{let back=0,last=player.getCurrentTime();for(let i=0;i<60;i++){await new Promise(r=>setTimeout(r,250));const t=player.getCurrentTime();if(t<last-0.1)back++;last=t}return back})()`;
+  await sleep(slow ? 12000 : 4000);
+  assert.deepEqual(await Promise.all([a.js(backs), b.js(backs)]), [0, 0], 'no words heard twice'); assert(await apart() < 0.9, 'together at 1.5x');
+  await b.js(`$('play').click()`); for (const p of [a, b]) await until(() => p.js('player.getPlayerState()===2'), 'pause at 1.5x'); assert(Math.abs(await at(a) - await at(b)) < 1.5);
+  await a.js(`$('play').click()`); await sleep(3000); await a.js('player.setPlaybackRate(1)');
+  for (const p of [a, b]) await until(() => p.js('state.video.rate===1'), 'normal speed for both');
+  await synced('1.5x for both without repeating, and back to 1x');
   await a.js(`$('seek').value=600;$('seek').onchange()`); await near(() => 600, 'back to 10:00');
   const box = await a.js(`(r=>[r.left,r.width,r.top+r.height/2])($('seek').getBoundingClientRect())`);
   await a.call('Input.dispatchMouseEvent', { type: 'mouseMoved', x: box[0] + 9 + (box[1] - 18) / 2, y: box[2] });
@@ -235,8 +294,10 @@ try {
   await b.js(`setTimeout(()=>$('leave').click())`); await until(() => a.js('state.members.length===1'), 'friend to leave');
   await until(() => b.js(`document.readyState==='complete'&&!location.hash&&!$('home').hidden&&!$('rejoin').hidden`), 'front page'); await b.shot('left');
   assert.equal(await b.js(`$('rejoin').querySelector('a').href`), link);
+  assert.equal(await b.js(`!$('myRooms').hidden&&$('myRooms').querySelector('a').href`), link, 'the room is in Your rooms');
+  assert.match(await b.js(`$('myRooms').textContent`), /with Virat/);
   await b.js(`setTimeout(()=>$('rejoin').querySelector('a').click())`); await until(() => b.js(`document.body.classList.contains('invited')`), 'way back');
-  console.log('ok  fits a phone, and leaving is noticed at once');
+  console.log('ok  fits a phone, leaving is noticed at once, and the room is kept in Your rooms');
   for (const p of [a, b]) { const own = p.errors.filter((e) => /Content Security|room\.js|Uncaught/.test(e)); assert.deepEqual(own, []); }
   console.log('BROWSER TEST PASSED', base);
 } catch (e) {
