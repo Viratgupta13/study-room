@@ -4,6 +4,10 @@ Watch a YouTube lecture in sync with friends, talk on webcam, and share screens 
 
 **Live: https://study-room.viratgupta.workers.dev**
 
+[![Watch the Study room video (52 seconds, with sound)](docs/video-cover.jpg)](https://cdn.jsdelivr.net/gh/Viratgupta13/study-room@main/docs/video.mp4)
+
+*Click to watch: Study room in 52 seconds, with sound.*
+
 ![Two people at home watching the same lecture at the same second](public/preview.png)
 
 ## How it works
